@@ -1,0 +1,4 @@
+ALTER TABLE identity_users
+    ADD COLUMN IF NOT EXISTS agent_style_name VARCHAR(120) NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS agent_style_prompt TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS onboarding_completed BOOLEAN NOT NULL DEFAULT false;

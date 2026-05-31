@@ -130,6 +130,10 @@ def validate_startup_environment() -> None:
                 "APP_ENV=production 时必须配置真实 WECHAT_MINI_APP_ID / WECHAT_MINI_APP_SECRET，"
                 "否则微信小程序登录不可用。"
             )
+        if (os.getenv("EMBEDDING_PROVIDER") or "").strip().lower() == "local":
+            raise EnvironmentValidationError(
+                "APP_ENV=production 时不能使用 EMBEDDING_PROVIDER=local；请配置真实 embedding provider。"
+            )
 
 
 def collect_environment_warnings() -> list[str]:

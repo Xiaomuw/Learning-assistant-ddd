@@ -6,7 +6,7 @@ from typing import Any
 
 from langchain_postgres.vectorstores import DistanceStrategy
 
-from app.infrastructure.llm.config import get_embedding_model_connection
+from app.infrastructure.llm.config import get_embedding_model_connection, get_local_embedding_dimension
 
 
 @dataclass(frozen=True)
@@ -39,7 +39,11 @@ def _env_int(name: str, default: int = 0) -> int:
 
 def get_embedding_profile(*, observed_dimension: int | None = None) -> EmbeddingProfile:
     connection = get_embedding_model_connection()
-    dimension = _env_int("PGVECTOR_EMBEDDING_DIMENSION", 0) or int(observed_dimension or 0)
+    dimension = _env_int("PGVECTOR_EMBEDDING_DIMENSION", 0)
+    if not dimension and connection.provider == "Local":
+        dimension = get_local_embedding_dimension()
+    if not dimension:
+        dimension = int(observed_dimension or 0)
     distance_strategy = (os.getenv("PGVECTOR_DISTANCE_STRATEGY") or "cosine").strip().lower() or "cosine"
     version = (
         os.getenv("EMBEDDING_PROFILE_VERSION")

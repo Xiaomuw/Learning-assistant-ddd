@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 
-const PROTECTED_PREFIXES = ["/", "/chat", "/practice", "/dashboard", "/profile"];
+const PROTECTED_PREFIXES = ["/", "/chat", "/practice", "/dashboard", "/profile", "/admin"];
 
 function isProtectedPath(pathname: string) {
   if (pathname === "/") {
@@ -28,5 +28,5 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/", "/login", "/register", "/chat/:path*", "/practice/:path*", "/dashboard/:path*", "/profile/:path*"],
+  matcher: ["/", "/login", "/register", "/chat/:path*", "/practice/:path*", "/dashboard/:path*", "/profile/:path*", "/admin/:path*"],
 };

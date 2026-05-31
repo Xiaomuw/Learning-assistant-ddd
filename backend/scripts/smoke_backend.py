@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import time
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
@@ -20,6 +21,9 @@ load_dotenv(BACKEND_ROOT / ".env")
 
 ACCESS_COOKIE_NAME = "la_access_token"
 DEFAULT_BASE_URL = "http://127.0.0.1:8000"
+DEFAULT_DATABASE_URL = (
+    "postgresql+psycopg://learning_user:learning_password@127.0.0.1:5433/learning_assistant"
+)
 TEMP_EMAIL_PREFIX = "codex+auth-auto-smoke"
 
 
@@ -88,6 +92,29 @@ def _request_json(
         ) from exc
 
 
+def _wait_for_health(
+    session: requests.Session,
+    base_url: str,
+    *,
+    timeout: float,
+    startup_timeout: float,
+    sleep_seconds: float = 1.0,
+) -> None:
+    deadline = time.monotonic() + max(0.0, startup_timeout)
+    while True:
+        try:
+            _request_json(session, "GET", base_url, "/health", timeout=timeout)
+            return
+        except SmokeFailure as exc:
+            if time.monotonic() >= deadline:
+                raise SmokeFailure(
+                    f"GET {base_url}/health did not become healthy within "
+                    f"{startup_timeout:.1f}s: {exc}"
+                ) from exc
+            remaining = max(0.0, deadline - time.monotonic())
+            time.sleep(min(max(0.0, sleep_seconds), remaining))
+
+
 def _create_temp_user(email: str, password: str) -> str:
     from app.infrastructure.auth.security import hash_password
     from app.infrastructure.db.repositories.auth import create_auth_user_record
@@ -101,6 +128,25 @@ def _create_temp_user(email: str, password: str) -> str:
     except Exception as exc:
         raise SmokeFailure(f"Could not create temporary smoke user {email}: {exc}") from exc
     return user.id
+
+
+def _configure_database_url_for_generated_account(args: argparse.Namespace) -> str:
+    existing = os.getenv("DATABASE_URL", "").strip()
+    if existing:
+        return existing
+
+    configured = (
+        getattr(args, "database_url", "")
+        or os.getenv("SMOKE_DATABASE_URL", "")
+        or DEFAULT_DATABASE_URL
+    ).strip()
+    if not configured:
+        raise SmokeFailure(
+            "DATABASE_URL is required when smoke_backend creates a temporary user; "
+            "provide --database-url, SMOKE_DATABASE_URL, or use --email/--password."
+        )
+    os.environ["DATABASE_URL"] = configured
+    return configured
 
 
 def _validate_generated_email(email: str) -> None:
@@ -217,12 +263,18 @@ def run_smoke(args: argparse.Namespace) -> None:
     session = requests.Session()
 
     try:
-        _request_json(session, "GET", base_url, "/health", timeout=args.timeout)
+        _wait_for_health(
+            session,
+            base_url,
+            timeout=args.timeout,
+            startup_timeout=args.startup_timeout,
+        )
         print(f"ok health {base_url}/health")
 
         if account.created_by_runner:
+            database_url = _configure_database_url_for_generated_account(args)
             created_user_id = _create_temp_user(account.email, account.password)
-            print(f"ok created temporary user {created_user_id}")
+            print(f"ok created temporary user {created_user_id} via {database_url}")
 
         login_payload = _request_json(
             session,
@@ -354,6 +406,20 @@ def _parse_args() -> argparse.Namespace:
         type=float,
         default=float(os.getenv("SMOKE_TIMEOUT_SECONDS", "10")),
         help="Per-request timeout in seconds.",
+    )
+    parser.add_argument(
+        "--startup-timeout",
+        type=float,
+        default=float(os.getenv("SMOKE_STARTUP_TIMEOUT_SECONDS", "60")),
+        help="Seconds to wait for /health before running authenticated checks.",
+    )
+    parser.add_argument(
+        "--database-url",
+        default=os.getenv("SMOKE_DATABASE_URL", ""),
+        help=(
+            "Database URL used only for generated temporary accounts. "
+            "Defaults to SMOKE_DATABASE_URL or the local docker-compose PostgreSQL DSN."
+        ),
     )
     parser.add_argument(
         "--no-cleanup",

@@ -1,0 +1,808 @@
+openapi: 3.1.0
+info:
+  title: Learning Assistant Internal Service API
+  version: 0.1.0
+  description: REST contracts used between Spring services. External clients must use public-api.openapi.yaml.
+servers:
+  - url: http://localhost
+paths:
+  /internal/identity/users/{user_id}:
+    get:
+      operationId: getUserById
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: User identity summary.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InternalUser"
+  /internal/knowledge/notebooks/{notebook_id}/retrieval-context:
+    get:
+      operationId: getNotebookRetrievalContext
+      parameters:
+        - name: notebook_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: query
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: user_id
+          in: query
+          required: false
+          description: Authenticated user whose personal notebook chunks may be included.
+          schema:
+            type: string
+        - name: top_k
+          in: query
+          schema:
+            type: integer
+            default: 5
+      responses:
+        "200":
+          description: Retrieval chunks for AI command construction.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RetrievalContext"
+  /internal/knowledge/embedding/backlog:
+    get:
+      operationId: listKnowledgeEmbeddingBacklog
+      parameters:
+        - name: notebook_id
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 100
+      responses:
+        "200":
+          description: Pending kb_chunk rows that need PGVector embeddings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmbeddingBacklog"
+  /internal/knowledge/embedding/chunks/{chunk_id}/ready:
+    post:
+      operationId: markKnowledgeEmbeddingReady
+      parameters:
+        - name: chunk_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmbeddingReadyRequest"
+      responses:
+        "200":
+          description: Updated kb_chunk embedding status.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmbeddingChunk"
+  /internal/ai/vector-search:
+    get:
+      operationId: searchAiWorkerPgvector
+      parameters:
+        - name: notebook_id
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: user_id
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: query
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: top_k
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 5
+      responses:
+        "200":
+          description: PGVector search result from the Python vector runtime.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RetrievalContext"
+  /internal/ai/health:
+    get:
+      operationId: getAiWorkerHealth
+      responses:
+        "200":
+          description: AI Worker internal readiness summary.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiWorkerHealth"
+  /internal/conversation/sessions/{session_id}/trace:
+    get:
+      operationId: getConversationTrace
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: user_id
+          in: query
+          required: true
+          description: User scope for the trace read.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Last assistant tool trace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationTraceResponse"
+  /internal/conversation/mastery-evaluations:
+    post:
+      operationId: startMasteryEvaluation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MasteryEvaluationRequest"
+      responses:
+        "200":
+          description: Durable mastery evaluation job accepted for AI Worker processing.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InternalAiJobResponse"
+  /internal/mastery/events:
+    post:
+      operationId: appendLearningEvents
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LearningEventsRequest"
+      responses:
+        "202":
+          description: Events accepted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppendLearningEventsResponse"
+  /internal/mastery/evaluation-triggers:
+    post:
+      operationId: triggerPendingMasteryEvaluations
+      description: Trigger batched MasteryEvaluationGraph jobs for pending non-attempt learning events.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MasteryEvaluationTriggerRequest"
+      responses:
+        "200":
+          description: Batch trigger summary.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MasteryEvaluationTriggerResponse"
+  /internal/practice/packs:
+    post:
+      operationId: createPracticePackInternal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InternalPracticePackRequest"
+      responses:
+        "200":
+          description: Practice pack.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InternalPracticePackResponse"
+  /internal/practice/generated-packs:
+    post:
+      operationId: persistGeneratedPracticePack
+      description: Persist an AI Worker generated practice pack as a Java-owned business fact.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GeneratedPracticePackRequest"
+      responses:
+        "200":
+          description: Persisted practice pack.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InternalPracticePackResponse"
+components:
+  schemas:
+    InternalUser:
+      type: object
+      required: [id, status]
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        display_name:
+          type: string
+        status:
+          type: string
+          enum: [active]
+    RetrievalContext:
+      type: object
+      required: [notebook_id, chunks]
+      properties:
+        notebook_id:
+          type: string
+        chunks:
+          type: array
+          items:
+            $ref: "#/components/schemas/EvidenceChunk"
+        metadata:
+          type: object
+          additionalProperties: true
+    EvidenceChunk:
+      type: object
+      required: [id, source_type, text, score]
+      properties:
+        id:
+          type: string
+        source_type:
+          type: string
+        source_id:
+          type: string
+        text:
+          type: string
+        score:
+          type: number
+        metadata:
+          type: object
+          additionalProperties: true
+    EmbeddingBacklog:
+      type: object
+      required: [chunks]
+      properties:
+        chunks:
+          type: array
+          items:
+            $ref: "#/components/schemas/EmbeddingChunk"
+    EmbeddingReadyRequest:
+      type: object
+      required: [vector_id]
+      properties:
+        vector_id:
+          type: string
+        embedding_model:
+          type: string
+        metadata:
+          type: object
+          additionalProperties: true
+    EmbeddingChunk:
+      type: object
+      required: [id, notebook_id, source_type, source_id, vector_id, embedding_status, text, metadata]
+      properties:
+        id:
+          type: string
+        notebook_id:
+          type: string
+        source_type:
+          type: string
+        source_id:
+          type: string
+        vector_id:
+          type: string
+        embedding_status:
+          type: string
+          enum: [pending, ready]
+        embedding_model:
+          type: string
+        embedded_at:
+          type: string
+          format: date-time
+          nullable: true
+        text:
+          type: string
+        metadata:
+          type: object
+          additionalProperties: true
+    AiWorkerHealth:
+      type: object
+      required: [status]
+      additionalProperties: true
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded]
+        embedding_model_ready:
+          type: boolean
+        embedding_model_error:
+          type: string
+          nullable: true
+        embedding_provider:
+          type: string
+          nullable: true
+        embedding_model:
+          type: string
+          nullable: true
+        embedding_base_url:
+          type: string
+          nullable: true
+    LearningEvent:
+      type: object
+      required: [id, event_type, user_id, payload]
+      properties:
+        id:
+          type: string
+        event_type:
+          type: string
+          enum:
+            - practice_attempt_submitted
+            - attempt_scored
+            - question_answered
+            - concept_explained
+            - evidence_used
+            - tool_fallback_used
+            - insufficient_evidence
+            - answer_repaired
+            - misconception_detected
+            - hint_requested
+            - stuck_reported
+            - question_generated
+            - question_reviewed
+            - question_generation_degraded
+            - question_generation_failed
+            - mastery_updated
+            - next_step_recommended
+        user_id:
+          type: string
+        subject_id:
+          type: string
+          nullable: true
+        concept_id:
+          type: string
+          nullable: true
+        graph_run_id:
+          type: string
+        hash_key:
+          type: string
+          nullable: true
+        payload:
+          type: object
+          additionalProperties: true
+    LearningEventsRequest:
+      type: object
+      required: [events]
+      properties:
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/LearningEvent"
+    AppendLearningEventsResponse:
+      type: object
+      required: [accepted, inserted, duplicates]
+      properties:
+        accepted:
+          type: integer
+        inserted:
+          type: integer
+        duplicates:
+          type: integer
+    ConversationTraceResponse:
+      type: object
+      required: [user_id, session_id, has_trace, tool_invocation_trace]
+      properties:
+        user_id:
+          type: string
+        session_id:
+          type: string
+        has_trace:
+          type: boolean
+        tool_invocation_trace:
+          type: object
+          additionalProperties: true
+    MasteryEvaluationRequest:
+      type: object
+      required: [user_id]
+      properties:
+        user_id:
+          type: string
+        session_id:
+          type: string
+          nullable: true
+          description: Optional correlation session; defaults to a durable per-user mastery session.
+        notebook_id:
+          type: string
+          nullable: true
+        subject_id:
+          type: string
+          nullable: true
+          description: Backward-compatible alias for notebook_id.
+        question:
+          type: string
+          nullable: true
+        client_request_id:
+          type: string
+          nullable: true
+          description: Optional idempotency key scoped to mastery-evaluation jobs.
+        payload:
+          type: object
+          additionalProperties: true
+          description: Mastery graph input such as learning_events, attempt_payloads, history_snapshots, or consumed_signal_ids.
+    InternalAiJobResponse:
+      type: object
+      required: [status, job_id, request_id, retryable, retry_after_ms]
+      properties:
+        status:
+          type: string
+          enum: [pending, completed, failed]
+        job_id:
+          type: string
+        request_id:
+          type: string
+        response:
+          type: object
+          nullable: true
+          additionalProperties: true
+        error:
+          type: object
+          nullable: true
+          additionalProperties: true
+        retryable:
+          type: boolean
+        retry_after_ms:
+          type: integer
+    InternalQuizOption:
+      type: object
+      additionalProperties: true
+      properties:
+        key:
+          type: string
+          enum: [A, B, C, D]
+        text:
+          type: string
+    InternalQuizItem:
+      type: object
+      additionalProperties: true
+      properties:
+        difficulty:
+          type: string
+        question:
+          type: string
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/InternalQuizOption"
+        correct_option:
+          type: string
+          enum: [A, B, C, D]
+        explanation:
+          type: string
+        option_rationales:
+          type: object
+          additionalProperties:
+            type: string
+        knowledge_point:
+          type: string
+        source_type:
+          type: string
+        source_name:
+          type: string
+        source_year:
+          type: integer
+          nullable: true
+        question_id:
+          type: string
+        hint:
+          type: string
+        subject_id:
+          type: string
+        notebook_id:
+          type: string
+        chapter_id:
+          type: string
+        topic_id:
+          type: string
+        concept_id:
+          type: string
+        concept_name:
+          type: string
+        concept_mapping_status:
+          type: string
+        source_session_id:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+    InternalPracticePackRequest:
+      type: object
+      required: [user_id, request_text]
+      properties:
+        user_id:
+          type: string
+        session_id:
+          type: string
+        subject_id:
+          type: string
+        request_text:
+          type: string
+        current_practice_question:
+          $ref: "#/components/schemas/InternalQuizItem"
+          nullable: true
+        last_practice_pack:
+          type: array
+          items:
+            $ref: "#/components/schemas/InternalQuizItem"
+        context:
+          type: object
+          additionalProperties: true
+        client_request_id:
+          type: string
+          nullable: true
+    InternalQuizRecommendedOption:
+      type: object
+      required: [label, value, source]
+      properties:
+        label:
+          type: string
+        value:
+          type: string
+        source:
+          type: string
+          enum:
+            - explicit_user_input
+            - current_question
+            - last_topic
+            - recent_topic
+            - weak_point
+            - default
+            - current_context
+            - unknown
+    InternalQuizRequestResolution:
+      type: object
+      additionalProperties: true
+      properties:
+        is_quiz_request:
+          type: boolean
+        action:
+          type: string
+          enum: [generate_practice_pack, clarify_quiz_request, continue_practice, normal_qa]
+        intent:
+          type: string
+          enum: [quiz_generation, continue_quiz_generation, quiz_answer_check, normal_qa]
+        topic:
+          type: string
+          nullable: true
+        subject_id:
+          type: string
+          nullable: true
+        requested_topic:
+          type: string
+          nullable: true
+        previous_topic:
+          type: string
+          nullable: true
+        active_topic:
+          type: string
+          nullable: true
+        should_switch_topic:
+          type: boolean
+        topic_resolution_reason:
+          type: string
+        source:
+          type: string
+          enum: [explicit_user_input, current_question, last_topic, recent_topic, weak_point, unknown]
+        question_type:
+          type: string
+          enum: [single_choice, multiple_choice, true_false, short_answer, mixed, unknown]
+        difficulty:
+          type: string
+          enum: [easy, medium, hard, adaptive, unknown]
+        count:
+          type: integer
+          nullable: true
+          minimum: 1
+          maximum: 10
+        target_module:
+          type: string
+          enum: [practice, qa]
+        need_clarification:
+          type: boolean
+        clarification_reason:
+          type: string
+          nullable: true
+        recommended_options:
+          type: array
+          items:
+            $ref: "#/components/schemas/InternalQuizRecommendedOption"
+        custom_input_placeholder:
+          type: string
+          nullable: true
+        reason:
+          type: string
+    InternalQuizClarificationPanel:
+      type: object
+      additionalProperties: true
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        recommended_options:
+          type: array
+          items:
+            $ref: "#/components/schemas/InternalQuizRecommendedOption"
+        question_type_options:
+          type: array
+          items:
+            $ref: "#/components/schemas/InternalQuizRecommendedOption"
+        difficulty_options:
+          type: array
+          items:
+            $ref: "#/components/schemas/InternalQuizRecommendedOption"
+        count_options:
+          type: array
+          items:
+            $ref: "#/components/schemas/InternalQuizRecommendedOption"
+        custom_input_placeholder:
+          type: string
+    InternalPracticeGenerationStatus:
+      type: object
+      additionalProperties: true
+      properties:
+        status:
+          type: string
+          enum: [completed, failed, degraded, needs_clarification]
+        runtime:
+          type: string
+        source:
+          type: string
+        model_name:
+          type: string
+        generated_count:
+          type: integer
+        persisted_count:
+          type: integer
+        requested_count:
+          type: integer
+        retry_count:
+          type: integer
+        quality_passed:
+          type: boolean
+        needs_clarification:
+          type: boolean
+        empty_generation:
+          type: boolean
+        ai_generation_failed:
+          type: boolean
+        fallback_count:
+          type: integer
+        partial:
+          type: boolean
+        degraded_reason:
+          type: string
+        ai_task_id:
+          type: string
+        conversation_job_id:
+          type: string
+        metrics:
+          type: object
+          additionalProperties: true
+        tool_invocation_trace:
+          type: object
+          additionalProperties: true
+    InternalPracticePackResponse:
+      type: object
+      required: [subject_id, items]
+      properties:
+        subject_id:
+          type: string
+        quiz_request:
+          $ref: "#/components/schemas/InternalQuizRequestResolution"
+        quiz_clarification:
+          $ref: "#/components/schemas/InternalQuizClarificationPanel"
+          nullable: true
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/InternalQuizItem"
+        generation_status:
+          $ref: "#/components/schemas/InternalPracticeGenerationStatus"
+        errors:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        message:
+          type: string
+    GeneratedPracticePackRequest:
+      type: object
+      required: [user_id, subject_id, request_text, client_request_id, items]
+      properties:
+        user_id:
+          type: string
+        session_id:
+          type: string
+        subject_id:
+          type: string
+        request_text:
+          type: string
+        client_request_id:
+          type: string
+          description: Idempotency key, typically scoped to the AI task id.
+        quiz_request:
+          $ref: "#/components/schemas/InternalQuizRequestResolution"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/InternalQuizItem"
+        generation_status:
+          $ref: "#/components/schemas/InternalPracticeGenerationStatus"
+        errors:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        message:
+          type: string
+    MasteryEvaluationTriggerRequest:
+      type: object
+      properties:
+        limit:
+          type: integer
+          default: 50
+        max_events_per_batch:
+          type: integer
+          default: 50
+          description: Maximum number of pending learning events sent in one mastery evaluation job.
+        user_id:
+          type: string
+          description: Optional filter used by smoke tests and targeted retry jobs.
+        subject_id:
+          type: string
+          description: Optional filter used by smoke tests and targeted retry jobs.
+    MasteryEvaluationTriggerResponse:
+      type: object
+      required: [scanned_events, triggered_batches, triggered_events, failed_batches, consumed_events]
+      properties:
+        scanned_events:
+          type: integer
+        triggered_batches:
+          type: integer
+        triggered_events:
+          type: integer
+        failed_batches:
+          type: integer
+        consumed_events:
+          type: integer

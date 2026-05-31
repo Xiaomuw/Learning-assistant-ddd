@@ -1,0 +1,28 @@
+server:
+  port: ${SETTINGS_SERVICE_PORT:8106}
+
+spring:
+  application:
+    name: settings-service
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+  datasource:
+    url: ${SETTINGS_DATABASE_URL:jdbc:postgresql://localhost:5433/learning_assistant}
+    username: ${POSTGRES_USER:learning_user}
+    password: ${POSTGRES_PASSWORD:learning_password}
+  flyway:
+    enabled: true
+    default-schema: settings
+    create-schemas: true
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_schema: settings
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

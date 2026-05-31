@@ -1,0 +1,38 @@
+server:
+  port: ${KNOWLEDGE_SERVICE_PORT:8102}
+
+spring:
+  application:
+    name: knowledge-service
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+  datasource:
+    url: ${KNOWLEDGE_DATABASE_URL:jdbc:postgresql://localhost:5433/learning_assistant}
+    username: ${POSTGRES_USER:learning_user}
+    password: ${POSTGRES_PASSWORD:learning_password}
+  flyway:
+    enabled: true
+    default-schema: knowledge
+    create-schemas: true
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_schema: knowledge
+
+knowledge:
+  url-fetch-timeout-ms: ${KNOWLEDGE_URL_FETCH_TIMEOUT_MS:5000}
+  retrieval:
+    local-text-fallback-enabled: ${KNOWLEDGE_RETRIEVAL_LOCAL_TEXT_FALLBACK_ENABLED:false}
+
+learning:
+  ai-worker:
+    service-url: ${AI_WORKER_SERVICE_URL:http://localhost:8201}
+    vector-search-timeout-ms: ${AI_WORKER_VECTOR_SEARCH_TIMEOUT_MS:1200}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

@@ -1,0 +1,38 @@
+server:
+  port: ${MASTERY_SERVICE_PORT:8105}
+
+spring:
+  application:
+    name: mastery-service
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+  datasource:
+    url: ${MASTERY_DATABASE_URL:jdbc:postgresql://localhost:5433/learning_assistant}
+    username: ${POSTGRES_USER:learning_user}
+    password: ${POSTGRES_PASSWORD:learning_password}
+  flyway:
+    enabled: true
+    default-schema: mastery
+    create-schemas: true
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_schema: mastery
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+mastery:
+  evaluation-trigger:
+    enabled: ${MASTERY_EVALUATION_TRIGGER_ENABLED:true}
+    conversation-service-url: ${CONVERSATION_SERVICE_URL:http://localhost:8103}
+    timeout-ms: ${MASTERY_EVALUATION_TRIGGER_TIMEOUT_MS:1500}
+    batch-size: ${MASTERY_EVALUATION_TRIGGER_BATCH_SIZE:50}
+    max-events-per-batch: ${MASTERY_EVALUATION_MAX_EVENTS_PER_BATCH:50}
+    initial-delay-ms: ${MASTERY_EVALUATION_TRIGGER_INITIAL_DELAY_MS:30000}
+    fixed-delay-ms: ${MASTERY_EVALUATION_TRIGGER_FIXED_DELAY_MS:60000}

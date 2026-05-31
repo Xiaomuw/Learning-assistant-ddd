@@ -27,6 +27,18 @@
 - 注册发码走 SMTP；SMTP 缺失时接口明确失败，不假装发信。
 - `default_user` 只代表历史/开发兼容数据，不再作为正式运行用户。
 
+### 管理员后台
+
+- 后台不是独立 `admin-service`，而是在现有 FastAPI 后端内通过 `backend/app/interfaces/api/admin/` 挂载 `/api/admin/*`。
+- 后台 application façade 位于 `backend/app/application/admin/`，负责权限后只做安全汇总、调用既有业务 application service 和记录审计，不直接绕过边界写业务表。
+- 管理员身份由 `admin_roles` 驱动，`require_admin` / `require_admin_permission` 保护后台路由，非 active 用户即使有角色也不能进入后台。
+- 管理员写操作写入 `admin_audit_logs`，记录 actor、action、target、redacted payload 和时间；audit repository 也会防御性脱敏。
+- 后台只读详情只暴露安全摘要，例如状态、计数、脱敏 key 列表和健康状态，不返回原始 chat job payload、graph summaries、tool input/output、reasoning 内容或密钥。
+- Admin API 不进入 public OpenAPI；私有合同位于 `contracts/admin-api.openapi.yaml`，公开生成物 `contracts/generated/typescript/` 和 `contracts/generated/python/` 保持 admin-free。
+- 旧 public 高危 mutation（例如 `updateModelSettings`、notebook/subject create/update/delete/generate）只作为兼容合同保留，必须标记 admin-gated/deprecated，普通 H5/小程序 UI 和 smoke 不得把它们当成功路径调用。
+- 这些 legacy public 高危路由如果保留，必须先经过 `require_admin_permission`，再委托 `backend/app/application/admin/` 的 audited admin service 写函数，不能在普通 API 模块内直接写审计或直连底层业务写 service。
+- 短期前端后台位于 `frontend/app/admin/`，继续复用当前 frontend 工程；只有明确需要独立部署时才考虑拆 `frontend-admin/`。
+
 ### 前端页面
 
 - `/login`
@@ -99,7 +111,7 @@ LearningOrchestratorGraph -> QAGraph / QuestionGenerationGraph / MasteryEvaluati
 ```text
 backend/app/
 ├── interfaces/      # HTTP 路由、鉴权、SSE、请求/响应 DTO
-├── application/     # auth / chat / notebooks / ingest / model_config / practice / user_data
+├── application/     # auth / chat / notebooks / ingest / model_config / practice / user_data / admin
 ├── orchestration/   # LangGraph enterprise graphs / platform
 ├── domains/         # qa / memory / practice / mastery
 ├── services/        # rag / tooling / notebook_knowledge_base / runtime_models
@@ -140,6 +152,8 @@ frontend/
 当前主要表：
 
 - `users`
+- `admin_roles`
+- `admin_audit_logs`
 - `auth_refresh_tokens`
 - `email_verification_challenges`
 - `subjects`

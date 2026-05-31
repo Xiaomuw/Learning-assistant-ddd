@@ -4,6 +4,7 @@ import os
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from fastapi import FastAPI
@@ -19,8 +20,9 @@ os.environ.setdefault(
 )
 
 from app.interfaces.auth.dependencies import require_current_user
-from app.interfaces.api.model_config import router as model_router
+from app.interfaces.api.model_config import require_model_config_write_admin, router as model_router
 from app.application.errors import ServiceUnavailableError, ValidationError
+from app.shared.schemas.admin import AdminPrincipal, AdminUserSummary
 from app.shared.schemas.contracts import AuthUserView, ModelConfigSnapshot, ModelOptionRecord
 
 
@@ -34,7 +36,22 @@ class ModelConfigApiTest(unittest.TestCase):
             display_name="测试用户",
             status="active",
         )
+        app.dependency_overrides[require_model_config_write_admin] = lambda: AdminPrincipal(
+            user=AdminUserSummary(
+                id="admin-user",
+                email="admin@example.com",
+                display_name="管理员",
+                status="active",
+            ),
+            role="super_admin",
+            permissions=["admin:read", "model_config:write"],
+        )
         self.client = TestClient(app)
+        self.audit_patcher = patch("app.application.admin.service.record_admin_audit_event")
+        self.mock_audit = self.audit_patcher.start()
+
+    def tearDown(self) -> None:
+        self.audit_patcher.stop()
 
     def test_get_model_config_returns_locked_model_when_switching_is_disabled(self) -> None:
         with patch.dict(
@@ -102,8 +119,9 @@ class ModelConfigApiTest(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(
             response.json()["detail"],
-            "模型选择功能待开发，当前仅支持 Llama 3.3-70b-instruct",
+            "当前部署未启用模型切换，当前仅支持 Llama 3.3-70b-instruct",
         )
+        self.assertNotIn("待开发", response.json()["detail"])
 
     def test_locked_model_config_accepts_locked_model_update_as_idempotent(self) -> None:
         with (
@@ -123,13 +141,17 @@ class ModelConfigApiTest(unittest.TestCase):
         self.assertEqual(response.json()["current_model"], "llama3.3-70b-instruct")
 
     def test_model_health_returns_locked_model_status(self) -> None:
-        with (
-            patch.dict(
-                os.environ,
-                {"MODEL_SWITCHING_ENABLED": "false", "LOCKED_CHAT_MODEL": "llama3.3-70b-instruct"},
-                clear=False,
+        with patch(
+            "app.interfaces.api.model_config.get_model_health_snapshot",
+            return_value=SimpleNamespace(
+                chat_model="llama3.3-70b-instruct",
+                chat_model_ok=True,
+                chat_model_error=None,
+                model_switching_enabled=False,
+                model_switching_status="development",
+                supports_tool_calling=True,
+                supports_structured_output=True,
             ),
-            patch("app.interfaces.api.model_config.validate_chat_model_access", return_value=(True, None)),
         ):
             response = self.client.get("/api/settings/model/health")
 
@@ -152,8 +174,16 @@ class ModelConfigApiTest(unittest.TestCase):
                 clear=False,
             ),
             patch(
-                "app.interfaces.api.model_config.validate_chat_model_access",
-                return_value=(False, "bad token secret-token-for-test"),
+                "app.interfaces.api.model_config.get_model_health_snapshot",
+                return_value=SimpleNamespace(
+                    chat_model="llama3.3-70b-instruct",
+                    chat_model_ok=False,
+                    chat_model_error="bad token secret-token-for-test",
+                    model_switching_enabled=False,
+                    model_switching_status="development",
+                    supports_tool_calling=True,
+                    supports_structured_output=True,
+                ),
             ),
         ):
             response = self.client.get("/api/settings/model/health")
@@ -173,8 +203,16 @@ class ModelConfigApiTest(unittest.TestCase):
                 clear=False,
             ),
             patch(
-                "app.interfaces.api.model_config.validate_chat_model_access",
-                return_value=(False, "bad token nvidia-token-for-test"),
+                "app.interfaces.api.model_config.get_model_health_snapshot",
+                return_value=SimpleNamespace(
+                    chat_model="z-ai/glm4.7",
+                    chat_model_ok=False,
+                    chat_model_error="bad token nvidia-token-for-test",
+                    model_switching_enabled=True,
+                    model_switching_status="available",
+                    supports_tool_calling=True,
+                    supports_structured_output=True,
+                ),
             ),
         ):
             response = self.client.get("/api/settings/model/health?chat_model=z-ai/glm4.7")
@@ -187,29 +225,29 @@ class ModelConfigApiTest(unittest.TestCase):
         self.assertTrue(payload["model_switching_enabled"])
 
     def test_model_health_ignores_requested_model_when_switching_is_disabled(self) -> None:
-        with (
-            patch.dict(
-                os.environ,
-                {
-                    "MODEL_SWITCHING_ENABLED": "false",
-                    "LOCKED_CHAT_MODEL": "llama3.3-70b-instruct",
-                    "FALLBACK_CHAT_MODEL": "anthropic-claude-3-haiku-20240306",
-                },
-                clear=False,
+        with patch(
+            "app.interfaces.api.model_config.get_model_health_snapshot",
+            return_value=SimpleNamespace(
+                chat_model="llama3.3-70b-instruct",
+                chat_model_ok=True,
+                chat_model_error=None,
+                model_switching_enabled=False,
+                model_switching_status="development",
+                supports_tool_calling=True,
+                supports_structured_output=True,
             ),
-            patch("app.interfaces.api.model_config.validate_chat_model_access", return_value=(True, None)) as mock_validate,
-        ):
+        ) as mocked_health:
             response = self.client.get("/api/settings/model/health?chat_model=z-ai/glm4.7")
 
         self.assertEqual(response.status_code, 200)
         payload = response.json()
         self.assertEqual(payload["chat_model"], "llama3.3-70b-instruct")
         self.assertFalse(payload["model_switching_enabled"])
-        self.assertEqual(mock_validate.call_args.args[0], "llama3.3-70b-instruct")
+        mocked_health.assert_called_once_with("z-ai/glm4.7")
 
     def test_langsmith_health_returns_redacted_observability_status(self) -> None:
         with patch(
-            "app.interfaces.api.model_config.get_langsmith_health_status",
+            "app.interfaces.api.model_config.get_langsmith_health_snapshot",
             return_value={
                 "status": "client_ready",
                 "enabled": True,
@@ -253,7 +291,7 @@ class ModelConfigApiTest(unittest.TestCase):
 
     def test_update_model_config_rejects_models_that_fail_access_check(self) -> None:
         with patch(
-            "app.interfaces.api.model_config.update_active_chat_model",
+            "app.interfaces.api.model_config.update_admin_model_config",
             side_effect=ValidationError("该模型当前账号不可用或响应不稳定：quota exceeded"),
         ):
             response = self.client.put("/api/settings/model", json={"chat_model": "openai-gpt-oss-20b"})
@@ -273,7 +311,7 @@ class ModelConfigApiTest(unittest.TestCase):
 
     def test_update_model_config_rejects_models_outside_verified_available_list(self) -> None:
         with patch(
-            "app.interfaces.api.model_config.update_active_chat_model",
+            "app.interfaces.api.model_config.update_admin_model_config",
             side_effect=ValidationError("该模型当前不可选，系统只展示当前账号真实可用的聊天模型"),
         ):
             response = self.client.put("/api/settings/model", json={"chat_model": "kimi-k2.5"})
@@ -285,16 +323,18 @@ class ModelConfigApiTest(unittest.TestCase):
         )
 
     def test_update_model_config_returns_updated_config_when_model_is_verified(self) -> None:
-        with patch(
-            "app.interfaces.api.model_config.update_active_chat_model",
-            return_value=ModelConfigSnapshot(
-                current_model="kimi-k2.5",
-                embedding_model="text-embedding-3-small",
-                available_models=[
-                    ModelOptionRecord(id="openai-gpt-oss-20b", label="GPT-OSS-20B", provider="OpenAI", family="GPT"),
-                    ModelOptionRecord(id="kimi-k2.5", label="Kimi-K2.5", provider="Moonshot", family="Kimi"),
-                ],
-            ),
+        snapshot = ModelConfigSnapshot(
+            current_model="kimi-k2.5",
+            embedding_model="text-embedding-3-small",
+            available_models=[
+                ModelOptionRecord(id="openai-gpt-oss-20b", label="GPT-OSS-20B", provider="OpenAI", family="GPT"),
+                ModelOptionRecord(id="kimi-k2.5", label="Kimi-K2.5", provider="Moonshot", family="Kimi"),
+            ],
+        )
+
+        with (
+            patch("app.interfaces.api.model_config.update_admin_model_config") as mocked_update,
+            patch("app.interfaces.api.model_config.build_model_config_response", return_value=snapshot),
         ):
             response = self.client.put("/api/settings/model", json={"chat_model": "kimi-k2.5"})
 
@@ -304,6 +344,19 @@ class ModelConfigApiTest(unittest.TestCase):
         self.assertEqual(
             [item["id"] for item in payload["available_models"]],
             ["openai-gpt-oss-20b", "kimi-k2.5"],
+        )
+        mocked_update.assert_called_once_with(
+            actor=AdminPrincipal(
+                user=AdminUserSummary(
+                    id="admin-user",
+                    email="admin@example.com",
+                    display_name="管理员",
+                    status="active",
+                ),
+                role="super_admin",
+                permissions=["admin:read", "model_config:write"],
+            ),
+            chat_model="kimi-k2.5",
         )
 
     def test_model_switching_lists_deepseek_v4_models(self) -> None:

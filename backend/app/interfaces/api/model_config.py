@@ -6,29 +6,25 @@ Model Config API
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Body, Depends, Query
 from pydantic import BaseModel, Field
 
 from app.application.model_config.service import (
     build_model_config_response,
-    update_active_chat_model,
+    get_langsmith_health_snapshot,
+    get_model_health_snapshot,
+    redact_model_health_error,
 )
-from app.infrastructure.llm.config import (
-    get_known_model_api_keys,
-    get_locked_chat_model,
-    get_model_switching_status,
-    is_model_switching_enabled,
-)
-from app.infrastructure.llm.langsmith import get_langsmith_health_status
-from app.infrastructure.llm.profile import get_model_profile
-from app.infrastructure.llm.provider import validate_chat_model_access
-from app.services.runtime_models import resolve_active_chat_model
+from app.application.admin.service import update_admin_model_config
 from app.interfaces.auth.dependencies import AuthenticatedUser, require_current_user
+from app.interfaces.api.admin.dependencies import require_admin_permission
 from app.interfaces.http_errors import to_http_exception
 from app.application.errors import ApplicationError
+from app.shared.schemas.admin import AdminPermission, AdminPrincipal
 from app.shared.schemas.contracts import ModelConfigSnapshot
 
 router = APIRouter()
+require_model_config_write_admin = require_admin_permission(AdminPermission.MODEL_CONFIG_WRITE)
 
 
 class ModelOption(BaseModel):
@@ -76,15 +72,6 @@ class LangSmithHealthResponse(BaseModel):
     error_type: str | None = None
 
 
-def _redact_model_error(error_message: str | None) -> str | None:
-    if not error_message:
-        return None
-    redacted = error_message
-    for access_key in get_known_model_api_keys():
-        redacted = redacted.replace(access_key, "[redacted]")
-    return redacted
-
-
 def _to_model_config_response(payload: ModelConfigSnapshot) -> ModelConfigResponse:
     return ModelConfigResponse(
         current_model=payload.current_model,
@@ -108,12 +95,13 @@ async def get_model_config(_: AuthenticatedUser = Depends(require_current_user))
 
 @router.put("/settings/model", response_model=ModelConfigResponse)
 async def update_model_config(
-    body: ModelConfigUpdateRequest,
-    _: AuthenticatedUser = Depends(require_current_user),
+    admin: AdminPrincipal = Depends(require_model_config_write_admin),
+    body: ModelConfigUpdateRequest = Body(...),
 ):
     """更新当前聊天模型。"""
     try:
-        payload = update_active_chat_model(body.chat_model)
+        update_admin_model_config(actor=admin, chat_model=body.chat_model)
+        payload = build_model_config_response()
     except ApplicationError as exc:
         raise to_http_exception(exc) from exc
     return _to_model_config_response(payload)
@@ -125,25 +113,19 @@ async def check_model_health(
     _: AuthenticatedUser = Depends(require_current_user),
 ):
     """轻量验证当前或指定聊天模型是否可用。"""
-    selected_model = (
-        chat_model
-        if chat_model and is_model_switching_enabled()
-        else resolve_active_chat_model(get_locked_chat_model())
-    )
-    profile = get_model_profile(selected_model)
-    ok, error_message = validate_chat_model_access(selected_model)
+    health = get_model_health_snapshot(chat_model)
     return ModelHealthResponse(
-        chat_model=selected_model,
-        chat_model_ok=ok,
-        chat_model_error=_redact_model_error(error_message),
-        model_switching_enabled=is_model_switching_enabled(),
-        model_switching_status=get_model_switching_status(),
-        supports_tool_calling=profile.supports_tool_calling,
-        supports_structured_output=profile.supports_structured_output,
+        chat_model=health.chat_model,
+        chat_model_ok=health.chat_model_ok,
+        chat_model_error=redact_model_health_error(health.chat_model_error),
+        model_switching_enabled=health.model_switching_enabled,
+        model_switching_status=health.model_switching_status,
+        supports_tool_calling=health.supports_tool_calling,
+        supports_structured_output=health.supports_structured_output,
     )
 
 
 @router.get("/settings/observability/langsmith/health", response_model=LangSmithHealthResponse)
 async def check_langsmith_health(_: AuthenticatedUser = Depends(require_current_user)):
     """返回脱敏后的 LangSmith tracing 就绪状态。"""
-    return LangSmithHealthResponse(**get_langsmith_health_status())
+    return LangSmithHealthResponse(**get_langsmith_health_snapshot())

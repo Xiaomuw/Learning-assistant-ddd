@@ -1,4 +1,8 @@
 import type { ChatStreamDiagnostics } from "../types/api";
+import {
+  CHAT_JOB_RESPONSE_STATUSES,
+  type ChatJobResponseStatusValue
+} from "../../../contracts/generated/typescript/runtime";
 
 export interface ParsedSSEMessage {
   event: string;
@@ -12,10 +16,42 @@ export interface ChatStreamPayloadDraft {
   subject_id: string;
   thinking_mode?: boolean;
   allow_web?: boolean;
+  client_request_id?: string;
+}
+
+export interface ChatJobPollDecision {
+  status: ChatJobResponseStatusValue;
+  retryAfterMs: number;
+  response?: any;
+  error?: any;
+}
+
+const CHAT_JOB_DEFAULT_RETRY_AFTER_MS = 2000;
+const CHAT_JOB_MAX_RETRY_AFTER_MS = 10000;
+
+function optionalApiBoolean(value: unknown): boolean | undefined {
+  if (typeof value === "boolean") {
+    return value;
+  }
+  if (typeof value === "number") {
+    if (value === 1) return true;
+    if (value === 0) return false;
+    return undefined;
+  }
+  if (typeof value === "string") {
+    const normalized = value.trim().toLowerCase();
+    if (["true", "1", "yes", "y", "on"].includes(normalized)) return true;
+    if (["false", "0", "no", "n", "off"].includes(normalized)) return false;
+  }
+  return undefined;
+}
+
+function toApiBoolean(value: unknown, fallback = false): boolean {
+  return optionalApiBoolean(value) ?? fallback;
 }
 
 export function buildChatStreamPayload(draft: ChatStreamPayloadDraft): ChatStreamPayloadDraft {
-  return {
+  const payload: ChatStreamPayloadDraft = {
     user_id: draft.user_id,
     session_id: draft.session_id,
     question: draft.question,
@@ -23,6 +59,60 @@ export function buildChatStreamPayload(draft: ChatStreamPayloadDraft): ChatStrea
     thinking_mode: Boolean(draft.thinking_mode),
     allow_web: Boolean(draft.allow_web)
   };
+  const clientRequestId = String(draft.client_request_id || "").trim();
+  if (clientRequestId) {
+    payload.client_request_id = clientRequestId;
+  }
+  return payload;
+}
+
+export function boundedChatJobRetryAfterMs(
+  value: unknown,
+  fallback = CHAT_JOB_DEFAULT_RETRY_AFTER_MS
+): number {
+  const parsed = Number(value);
+  const fallbackValue = Number.isFinite(Number(fallback))
+    ? Number(fallback)
+    : CHAT_JOB_DEFAULT_RETRY_AFTER_MS;
+  if (!Number.isFinite(parsed)) {
+    return Math.max(1000, Math.min(CHAT_JOB_MAX_RETRY_AFTER_MS, fallbackValue));
+  }
+  return Math.max(1000, Math.min(CHAT_JOB_MAX_RETRY_AFTER_MS, parsed));
+}
+
+export function chatJobPollDecision(
+  job: any,
+  fallbackRetryAfterMs = CHAT_JOB_DEFAULT_RETRY_AFTER_MS
+): ChatJobPollDecision {
+  const retryAfterMs = boundedChatJobRetryAfterMs(
+    job?.retry_after_ms,
+    fallbackRetryAfterMs
+  );
+  if (job?.status === CHAT_JOB_RESPONSE_STATUSES.COMPLETED && job.response) {
+    return { status: CHAT_JOB_RESPONSE_STATUSES.COMPLETED, retryAfterMs, response: job.response };
+  }
+  if (job?.status === CHAT_JOB_RESPONSE_STATUSES.FAILED) {
+    return { status: CHAT_JOB_RESPONSE_STATUSES.FAILED, retryAfterMs, error: job.error || job };
+  }
+  if (job?.status !== CHAT_JOB_RESPONSE_STATUSES.PENDING) {
+    const actualStatus =
+      typeof job?.status === "string" && job.status.trim()
+        ? job.status.trim()
+        : "missing";
+    return {
+      status: CHAT_JOB_RESPONSE_STATUSES.FAILED,
+      retryAfterMs,
+      error: {
+        error: `Chat job returned non-contract status ${actualStatus}`,
+        reason: "chat_job_status_contract_violation",
+        actual_status: actualStatus,
+        job_id: job?.job_id,
+        request_id: job?.request_id,
+        retryable: false
+      }
+    };
+  }
+  return { status: CHAT_JOB_RESPONSE_STATUSES.PENDING, retryAfterMs };
 }
 
 export function decodeUtf8(buffer: ArrayBuffer, decoder: TextDecoder | null): string {
@@ -117,7 +207,7 @@ export function recordStreamEventDiagnostics(
   let force = false;
   if (eventName === "answer_delta") {
     const mode = typeof data?.streaming_mode === "string" ? data.streaming_mode : "token";
-    const synthetic = Boolean(data?.is_synthetic_delta);
+    const synthetic = toApiBoolean(data?.is_synthetic_delta);
     if (mode === "token" && !synthetic) {
       diagnostics.realTokenDeltaCount = (diagnostics.realTokenDeltaCount || 0) + 1;
       if (diagnostics.firstRealTokenDeltaMs === undefined) {

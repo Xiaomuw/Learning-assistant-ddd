@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { BrainCircuit, LoaderCircle, Paperclip, Send } from "lucide-react";
+import { BrainCircuit, Globe2, LoaderCircle, Paperclip, Send } from "lucide-react";
 
 interface InputBarProps {
   onSend: (message: string) => void;
@@ -15,6 +15,9 @@ interface InputBarProps {
   thinkingModeEnabled?: boolean;
   thinkingModeDisabled?: boolean;
   onThinkingModeChange?: (enabled: boolean) => void;
+  webSearchEnabled?: boolean;
+  webSearchDisabled?: boolean;
+  onWebSearchChange?: (enabled: boolean) => void;
   placeholder?: string;
 }
 
@@ -30,6 +33,9 @@ export default function InputBar({
   thinkingModeEnabled = false,
   thinkingModeDisabled = false,
   onThinkingModeChange,
+  webSearchEnabled = false,
+  webSearchDisabled = false,
+  onWebSearchChange,
   placeholder = "输入你的问题...",
 }: InputBarProps) {
   const [value, setValue] = useState("");
@@ -40,6 +46,8 @@ export default function InputBar({
   const resolvedUploadDisabled = uploadDisabled ?? disabled;
   const resolvedThinkingModeDisabled =
     thinkingModeDisabled || disabled || !onThinkingModeChange;
+  const resolvedWebSearchDisabled =
+    webSearchDisabled || disabled || !onWebSearchChange;
 
   function resizeTextarea() {
     const element = textareaRef.current;
@@ -112,6 +120,20 @@ export default function InputBar({
           }`}
         >
           <BrainCircuit size={22} strokeWidth={2.8} />
+        </button>
+
+        <button
+          type="button"
+          aria-label={webSearchEnabled ? "关闭联网搜索" : "开启联网搜索"}
+          aria-pressed={webSearchEnabled}
+          title={webSearchEnabled ? "关闭联网搜索" : "开启联网搜索"}
+          onClick={() => onWebSearchChange?.(!webSearchEnabled)}
+          disabled={resolvedWebSearchDisabled}
+          className={`neo-icon-button shrink-0 ${
+            webSearchEnabled ? "bg-neo-secondary" : "bg-white"
+          }`}
+        >
+          <Globe2 size={22} strokeWidth={2.8} />
         </button>
 
         <textarea

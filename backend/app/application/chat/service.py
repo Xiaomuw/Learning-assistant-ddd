@@ -24,8 +24,12 @@ def run_chat_once(
     subject_id: str,
     thinking_mode: bool = False,
     allow_web: bool = False,
+    source_policy: str | None = None,
     client_request_id: str | None = None,
     request_id: str | None = None,
+    model_name: str | None = None,
+    prefetched_evidence: list[dict[str, Any]] | None = None,
+    max_repair_count: int | None = None,
 ) -> ChatExecutionResult:
     result, _ = run_chat_once_with_state(
         user_id=user_id,
@@ -34,8 +38,12 @@ def run_chat_once(
         subject_id=subject_id,
         thinking_mode=thinking_mode,
         allow_web=allow_web,
+        source_policy=source_policy,
         client_request_id=client_request_id,
         request_id=request_id,
+        model_name=model_name,
+        prefetched_evidence=prefetched_evidence,
+        max_repair_count=max_repair_count,
         persist=True,
     )
     return result
@@ -49,8 +57,12 @@ def run_chat_once_with_state(
     subject_id: str,
     thinking_mode: bool = False,
     allow_web: bool = False,
+    source_policy: str | None = None,
     client_request_id: str | None = None,
     request_id: str | None = None,
+    model_name: str | None = None,
+    prefetched_evidence: list[dict[str, Any]] | None = None,
+    max_repair_count: int | None = None,
     persist: bool = True,
 ) -> tuple[ChatExecutionResult, dict[str, Any]]:
     initial_state = build_initial_state(
@@ -61,8 +73,12 @@ def run_chat_once_with_state(
         request_mode="sync",
         thinking_mode=thinking_mode,
         allow_web=allow_web,
+        source_policy=source_policy,
         client_request_id=client_request_id,
         request_id=request_id,
+        model_name=model_name,
+        prefetched_evidence=prefetched_evidence,
+        max_repair_count=max_repair_count,
     )
     initial_state["sync_fast_concept_fallback"] = is_chat_sync_fast_concept_fallback_enabled()
     final_state = run_orchestrator_chat(initial_state, request_mode="sync")
@@ -99,8 +115,10 @@ async def stream_chat(
     subject_id: str,
     thinking_mode: bool = False,
     allow_web: bool = False,
+    source_policy: str | None = None,
     client_request_id: str | None = None,
     request_id: str | None = None,
+    prefetched_evidence: list[dict[str, Any]] | None = None,
     stream_writer: Callable[[dict[str, Any]], None] | None = None,
 ) -> AsyncGenerator[dict[str, Any], None]:
     initial_state = build_initial_state(
@@ -111,8 +129,10 @@ async def stream_chat(
         request_mode="sse",
         thinking_mode=thinking_mode,
         allow_web=allow_web,
+        source_policy=source_policy,
         client_request_id=client_request_id,
         request_id=request_id,
+        prefetched_evidence=prefetched_evidence,
     )
     if callable(stream_writer):
         initial_state["stream_writer"] = stream_writer

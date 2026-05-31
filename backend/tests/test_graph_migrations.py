@@ -270,7 +270,7 @@ class GraphMigrationContractTest(unittest.TestCase):
                 ).fetchone()[0]
             finally:
                 connection.close()
-            self.assertEqual(applied_revision, "0014_chat_async_job_state")
+            self.assertEqual(applied_revision, "0015_admin_security")
             self.assertTrue(
                 {
                     "subjects",

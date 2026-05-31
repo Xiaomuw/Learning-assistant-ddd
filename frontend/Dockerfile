@@ -1,17 +1,18 @@
 FROM node:20-alpine AS deps
 
-WORKDIR /app
+WORKDIR /app/frontend
 
-COPY package.json package-lock.json* ./
+COPY frontend/package.json frontend/package-lock.json* ./
 RUN npm ci --legacy-peer-deps
 
 
 FROM node:20-alpine AS builder
 
-WORKDIR /app
+WORKDIR /app/frontend
 
-COPY --from=deps /app/node_modules ./node_modules
-COPY . .
+COPY --from=deps /app/frontend/node_modules ./node_modules
+COPY frontend/ ./
+COPY contracts/generated/typescript /app/contracts/generated/typescript
 
 ARG INTERNAL_API_BASE=http://backend:8000/api
 ARG NEXT_PUBLIC_API_BASE=/api
@@ -24,14 +25,15 @@ RUN npm run build
 
 FROM node:20-alpine AS runner
 
-WORKDIR /app
+WORKDIR /app/frontend
 
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV INTERNAL_API_BASE=http://backend:8000/api
 ENV NEXT_PUBLIC_API_BASE=/api
 
-COPY --from=builder /app /app
+COPY --from=builder /app/frontend /app/frontend
+COPY --from=builder /app/contracts /app/contracts
 
 EXPOSE 3000
 

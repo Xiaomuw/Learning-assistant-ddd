@@ -225,6 +225,33 @@ class LLMProviderTest(unittest.TestCase):
         self.assertEqual(connection.base_url, "https://inference.do-ai.run/v1")
         self.assertEqual(connection.provider, "DigitalOcean")
 
+    def test_local_embedding_provider_is_ready_without_api_key(self) -> None:
+        with patch.dict(
+            "os.environ",
+            {
+                "EMBEDDING_PROVIDER": "local",
+                "LOCAL_EMBEDDING_MODEL": "local-smoke-embedding",
+                "LOCAL_EMBEDDING_DIMENSION": "16",
+            },
+            clear=True,
+        ):
+            provider_name = get_embedding_provider()
+            connection = get_embedding_model_connection()
+            ok, error = provider.validate_embedding_model_access()
+            embedding = provider.get_embeddings(default_model="ignored")
+            vector = embedding.embed_query("HTTP 是应用层协议")
+            repeat = embedding.embed_query("HTTP 是应用层协议")
+
+        self.assertEqual(provider_name, "local")
+        self.assertEqual(connection.model_id, "local-smoke-embedding")
+        self.assertIsNone(connection.api_key)
+        self.assertEqual(connection.base_url, "")
+        self.assertEqual(connection.provider, "Local")
+        self.assertTrue(ok)
+        self.assertIsNone(error)
+        self.assertEqual(vector, repeat)
+        self.assertEqual(len(vector), 16)
+
     def test_get_embeddings_uses_dedicated_embedding_connection(self) -> None:
         with (
             patch.dict(

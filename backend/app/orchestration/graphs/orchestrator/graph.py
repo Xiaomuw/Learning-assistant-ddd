@@ -7,13 +7,13 @@ from langgraph.graph import END, StateGraph
 from app.orchestration.graphs.orchestrator.nodes import (
     direct_response,
     graph_router,
+    invoke_mastery_evaluation_graph,
     invoke_qa_graph,
+    invoke_question_generation_graph,
     load_learner_context,
     load_runtime_context,
-    mastery_evaluation_graph_stub,
     persist_audit_event,
     persist_learning_events,
-    question_generation_graph_stub,
     request_guard,
     response_composer,
     top_level_clarify_or_refuse,
@@ -51,8 +51,8 @@ def build_graph(
     graph.add_node(LOAD_LEARNER_CONTEXT_NODE, load_learner_context)
     graph.add_node(GRAPH_ROUTER_NODE, graph_router)
     graph.add_node(QA_NODE, invoke_qa_graph)
-    graph.add_node(QUESTION_GENERATION_NODE, question_generation_graph_stub)
-    graph.add_node(MASTERY_EVALUATION_NODE, mastery_evaluation_graph_stub)
+    graph.add_node(QUESTION_GENERATION_NODE, invoke_question_generation_graph)
+    graph.add_node(MASTERY_EVALUATION_NODE, invoke_mastery_evaluation_graph)
     graph.add_node(DIRECT_RESPONSE_NODE, direct_response)
     graph.add_node(FALLBACK_NODE, top_level_clarify_or_refuse)
     graph.add_node(

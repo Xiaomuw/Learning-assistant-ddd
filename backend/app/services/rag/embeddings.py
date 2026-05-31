@@ -25,7 +25,7 @@ def describe_embedding_model_readiness() -> dict[str, Any]:
     issues: list[str] = []
     if not connection.model_id:
         issues.append("embedding_model_missing")
-    if not connection.api_key:
+    if connection.provider != "Local" and not connection.api_key:
         issues.append("embedding_api_key_missing")
     return {
         "embedding_model_ready": not issues,

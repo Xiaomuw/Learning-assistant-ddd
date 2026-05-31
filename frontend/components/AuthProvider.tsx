@@ -38,7 +38,7 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 const AUTH_PAGES = new Set(["/login", "/register"]);
-const PROTECTED_PREFIXES = ["/chat", "/practice", "/dashboard", "/profile"];
+const PROTECTED_PREFIXES = ["/chat", "/practice", "/dashboard", "/profile", "/admin"];
 const AUTH_USER_SNAPSHOT_KEY = "learning_auth_user";
 const AUTH_BOOTSTRAP_TIMEOUT_MS = 5000;
 

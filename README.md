@@ -55,6 +55,12 @@ Graph 相关改动至少补跑：
 make test-graphs
 ```
 
+管理员后台、legacy public 高危写入口或 admin console 相关改动至少补跑：
+
+```bash
+make check-admin-console
+```
+
 ```bash
 cd frontend
 npm run lint

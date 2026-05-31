@@ -12,6 +12,7 @@ services:
     image: pgvector/pgvector:pg16
     container_name: learning-postgres
     restart: unless-stopped
+    command: ["postgres", "-c", "max_connections=${POSTGRES_MAX_CONNECTIONS:-300}"]
     ports:
       - "5433:5432"
     environment:
@@ -35,13 +36,15 @@ services:
     ports:
       - "8002:8000"
     env_file:
-      - ./backend/.env
+      - path: ./backend/.env
+        required: false
     environment:
       - DATABASE_URL=postgresql+psycopg://${POSTGRES_USER:-learning_user}:${POSTGRES_PASSWORD:-learning_password}@postgres:5432/${POSTGRES_DB:-learning_assistant}
       - LANGGRAPH_POSTGRES_URL=postgresql://${POSTGRES_USER:-learning_user}:${POSTGRES_PASSWORD:-learning_password}@postgres:5432/${POSTGRES_DB:-learning_assistant}
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-local-compose-rollback-secret-20260529-keep-local-only}
       - APP_HOST=0.0.0.0
       - APP_PORT=8000
-      - APP_ENV=production
+      - APP_ENV=${APP_ENV:-development}
       - LOG_LEVEL=INFO
     depends_on:
       postgres:
@@ -54,8 +57,8 @@ services:
 
   frontend:
     build:
-      context: ./frontend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: frontend/Dockerfile
       args:
         INTERNAL_API_BASE: http://backend:8000/api
         NEXT_PUBLIC_API_BASE: /api

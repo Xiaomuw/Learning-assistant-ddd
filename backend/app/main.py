@@ -27,6 +27,7 @@ from app.infrastructure.config.validation import (  # noqa: E402
 )
 from app.infrastructure.db.readiness import assert_database_readiness  # noqa: E402
 from app.infrastructure.llm.provider import ensure_model_env_aliases  # noqa: E402
+from app.interfaces.api.admin.router import router as admin_router  # noqa: E402
 from app.interfaces.api.chat import router as chat_router  # noqa: E402
 from app.interfaces.api.model_config import router as model_config_router  # noqa: E402
 from app.interfaces.api.practice import router as practice_router  # noqa: E402
@@ -145,6 +146,7 @@ app.add_middleware(
 )
 app.add_middleware(RequestLoggingMiddleware)
 
+app.include_router(admin_router, prefix="/api", tags=["Admin"])
 app.include_router(auth_router, prefix="/api", tags=["Auth"])
 app.include_router(chat_router, prefix="/api", tags=["Chat"])
 app.include_router(upload_router, prefix="/api", tags=["Upload"])

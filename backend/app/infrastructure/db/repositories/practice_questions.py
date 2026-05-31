@@ -245,6 +245,19 @@ def get_practice_question(question_id: str) -> dict[str, Any] | None:
         return serialize_practice_question(row)
 
 
+def delete_practice_question(question_id: str) -> bool:
+    normalized_question_id = _text(question_id)
+    if not normalized_question_id:
+        return False
+    with session_scope() as session:
+        row = session.get(PracticeQuestionModel, normalized_question_id)
+        if row is None:
+            return False
+        session.delete(row)
+        session.flush()
+        return True
+
+
 def serialize_practice_question(row: PracticeQuestionModel) -> dict[str, Any]:
     return {
         "question_id": row.question_id,

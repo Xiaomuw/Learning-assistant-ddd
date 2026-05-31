@@ -106,6 +106,33 @@ def get_chat_async_job(*, user_id: str, job_id: str) -> dict[str, Any] | None:
         return serialize_chat_async_job(row)
 
 
+def get_chat_async_job_by_id(job_id: str) -> dict[str, Any] | None:
+    with session_scope() as session:
+        row = session.get(ChatAsyncJobModel, job_id)
+        return serialize_chat_async_job(row)
+
+
+def mark_chat_async_job_pending_for_retry(*, job_id: str, request_id: str, trace_id: str | None = None) -> dict[str, Any] | None:
+    now = utcnow()
+    with session_scope() as session:
+        row = session.get(ChatAsyncJobModel, job_id)
+        if row is None:
+            return None
+        row.status = "pending"
+        row.request_id = request_id
+        row.trace_id = trace_id or request_id
+        row.result_json = None
+        row.error_json = None
+        row.final_answer = ""
+        row.error_code = ""
+        row.error_message = ""
+        row.route = ""
+        row.updated_at = now
+        session.add(row)
+        session.flush()
+        return serialize_chat_async_job(row)
+
+
 def mark_chat_async_job_completed(*, job_id: str, result: dict[str, Any]) -> None:
     now = utcnow()
     with session_scope() as session:

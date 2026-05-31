@@ -4,7 +4,15 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "dev:java": "INTERNAL_API_BASE=http://127.0.0.1:8100/api NEXT_PUBLIC_API_BASE=/api next dev",
     "build": "next build",
+    "test:chat-proxy": "node scripts/test-chat-proxy-route.cjs",
+    "test:chat-sse": "node scripts/test-chat-sse.cjs",
+    "test:next-config": "node scripts/test-next-config-cutover.cjs",
+    "test:api-cutover": "node scripts/test-api-cutover.cjs",
+    "test:admin-console": "node scripts/test-admin-console.cjs",
+    "typecheck": "tsc --noEmit --incremental false",
+    "smoke:api-java": "node scripts/smoke-api-java.cjs",
     "start": "next start",
     "lint": "next lint"
   },

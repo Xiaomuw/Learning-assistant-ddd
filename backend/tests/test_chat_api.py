@@ -1599,6 +1599,33 @@ class ChatApiTest(unittest.TestCase):
         self.assertTrue(state["web_search_requested"])
         self.assertEqual(state["source_policy"], "notebook_plus_external")
 
+    def test_initial_state_honors_notebook_only_source_policy_over_allow_web(self) -> None:
+        state = chat_state_builder.build_initial_state(
+            user_id="default_user",
+            session_id="session-notebook-only",
+            question="根据我的笔记解释 HTTP",
+            subject_id="general",
+            request_mode="sync",
+            allow_web=True,
+            source_policy="notebook_only",
+        )
+
+        self.assertFalse(state["allow_web"])
+        self.assertFalse(state["web_search_requested"])
+        self.assertEqual(state["source_policy"], "notebook_only")
+
+    def test_initial_state_carries_answer_repair_cap_for_worker_bridge(self) -> None:
+        state = chat_state_builder.build_initial_state(
+            user_id="default_user",
+            session_id="session-repair-cap",
+            question="根据我的笔记解释 HTTP",
+            subject_id="general",
+            request_mode="sync",
+            max_repair_count=0,
+        )
+
+        self.assertEqual(state["max_repair_count"], 0)
+
     def test_initial_state_generates_distinct_message_ids_without_client_request_id(self) -> None:
         first = chat_state_builder.build_initial_state(
             user_id="default_user",

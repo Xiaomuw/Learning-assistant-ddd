@@ -8,9 +8,11 @@ interface ModelSelectorCardProps {
   isLoading?: boolean;
   error?: string | null;
   isUpdating?: boolean;
+  isReadOnly?: boolean;
+  readOnlyMessage?: string;
   healthStatus?: "idle" | "checking" | "ok" | "error";
   healthMessage?: string | null;
-  onChange: (modelId: string) => void;
+  onChange?: (modelId: string) => void;
   onRetry?: () => void;
   onTestHealth?: () => void;
 }
@@ -20,6 +22,8 @@ export default function ModelSelectorCard({
   isLoading = false,
   error = null,
   isUpdating = false,
+  isReadOnly = false,
+  readOnlyMessage = "模型切换由管理员后台维护；普通用户页面仅展示当前模型状态。",
   healthStatus = "idle",
   healthMessage = null,
   onChange,
@@ -31,8 +35,13 @@ export default function ModelSelectorCard({
   );
   const isSwitchingEnabled = config?.model_switching_enabled === true;
   const isModelLocked = !!config && !isSwitchingEnabled;
+  const isSelectionDisabled = !config || isUpdating || isModelLocked || isReadOnly || !onChange;
   const currentModelLabel = selectedModel?.label ?? config?.current_model ?? "加载中";
-  const currentModelBadge = isSwitchingEnabled ? "可切换" : `${currentModelLabel} 主模型`;
+  const currentModelBadge = isReadOnly
+    ? "只读"
+    : isSwitchingEnabled
+      ? "可切换"
+      : `${currentModelLabel} 主模型`;
   const healthTone =
     healthStatus === "ok"
       ? "bg-green-100"
@@ -62,8 +71,8 @@ export default function ModelSelectorCard({
             <div className="relative mt-2">
               <select
                 value={config?.current_model ?? ""}
-                onChange={(event) => onChange(event.target.value)}
-                disabled={!config || isUpdating || isModelLocked}
+                onChange={(event) => onChange?.(event.target.value)}
+                disabled={isSelectionDisabled}
                 className="neo-input appearance-none pr-12 disabled:cursor-not-allowed disabled:bg-white/70"
               >
                 {!config && (
@@ -132,7 +141,9 @@ export default function ModelSelectorCard({
           </div>
         ) : (
           <p className="text-sm font-bold leading-relaxed text-neo-ink/80">
-            {isSwitchingEnabled
+            {isReadOnly
+              ? readOnlyMessage
+              : isSwitchingEnabled
               ? "当前可在后端开放的模型之间切换；切换前会由后端验证模型是否可用。"
               : `模型选择待开放，当前以后端选定的 ${currentModelLabel} 为主；备用模型只在后端自动兜底。`}
           </p>

@@ -158,6 +158,13 @@ $shadow-md: 4px 6px 0px 0px $neo-ink;
   gap: 16px;
 }
 
+.section-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
 .section-title,
 .section-value,
 .section-desc {
@@ -300,6 +307,134 @@ $shadow-md: 4px 6px 0px 0px $neo-ink;
   box-shadow: 1px 1px 0px 0px $neo-ink;
 }
 
+.notebook-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 14px 0 0;
+}
+
+.notebook-create-button {
+  flex-shrink: 0;
+  width: auto;
+  height: auto;
+  margin: 0;
+  border: $border;
+  border-radius: $radius-pill;
+  padding: 10px 18px;
+  background: $neo-green;
+  color: $neo-ink;
+  font-size: 22px;
+  font-weight: 900;
+  line-height: 1;
+  box-shadow: 2px 2px 0px 0px $neo-ink;
+
+  &::after { border: none; }
+}
+
+.notebook-manage-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.notebook-action {
+  margin: 0;
+  width: 100%;
+  font-size: 22px;
+}
+
+.notebook-manage-action {
+  margin: 0;
+  width: 100%;
+  font-size: 21px;
+}
+
+.notebook-manage-action.danger {
+  background: $neo-accent;
+}
+
+/* ── 模型设置 ── */
+.model-refresh-button {
+  background: $neo-secondary;
+}
+
+.model-error-text {
+  display: block;
+  margin-top: 12px;
+  color: $neo-error;
+  font-size: 24px;
+  font-weight: 900;
+  line-height: 1.45;
+}
+
+.model-option-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.model-option {
+  width: 100%;
+  margin: 0;
+  border: $border;
+  border-radius: $radius-card;
+  background: $neo-bg;
+  color: $neo-ink;
+  padding: 16px;
+  text-align: left;
+  box-shadow: 2px 3px 0px 0px $neo-ink;
+
+  &::after { border: none; }
+}
+
+.model-option.active {
+  background: $neo-green;
+}
+
+.model-option-label,
+.model-option-meta {
+  display: block;
+}
+
+.model-option-label {
+  font-size: 24px;
+  font-weight: 900;
+  line-height: 1.3;
+}
+
+.model-option-meta {
+  margin-top: 6px;
+  color: rgba(30, 41, 59, 0.6);
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.model-health-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.model-health-text {
+  display: block;
+  color: rgba(30, 41, 59, 0.72);
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.45;
+}
+
+.model-health-button {
+  width: auto;
+  margin: 0;
+  padding: 10px 18px;
+  font-size: 22px;
+}
+
 /* ── 退出按钮 ── */
 .logout-button {
   margin-top: 10px;
@@ -341,6 +476,16 @@ $shadow-md: 4px 6px 0px 0px $neo-ink;
   margin-bottom: 20px;
 }
 
+.modal-desc {
+  display: block;
+  margin-top: -8px;
+  margin-bottom: 20px;
+  color: rgba(30, 41, 59, 0.65);
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.5;
+}
+
 .modal-input {
   width: 100%;
   height: 80px;
@@ -353,6 +498,29 @@ $shadow-md: 4px 6px 0px 0px $neo-ink;
   font-size: 28px;
   font-weight: 700;
   box-shadow: $shadow-sm;
+}
+
+.modal-input-spaced {
+  margin-top: 16px;
+}
+
+.modal-textarea {
+  width: 100%;
+  min-height: 180px;
+  box-sizing: border-box;
+  border: $border;
+  border-radius: $radius-card;
+  background: $neo-bg;
+  padding: 18px;
+  color: $neo-ink;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.5;
+  box-shadow: $shadow-sm;
+}
+
+.modal-textarea-spaced {
+  margin-top: 16px;
 }
 
 .modal-actions {

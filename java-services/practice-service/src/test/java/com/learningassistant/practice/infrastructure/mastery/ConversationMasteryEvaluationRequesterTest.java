@@ -1,0 +1,257 @@
+package com.learningassistant.practice.infrastructure.mastery;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.learningassistant.contracts.generated.Contracts;
+import com.learningassistant.contracts.generated.Contracts.InternalAiJobResponse;
+import com.learningassistant.practice.domain.PracticeAttempt;
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.http.HttpClient;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+
+class ConversationMasteryEvaluationRequesterTest {
+    private final ObjectMapper objectMapper = new ObjectMapper();
+    private HttpServer server;
+
+    @AfterEach
+    void tearDown() {
+        if (server != null) {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void postsMasteryEvaluationUsingGeneratedContractPayload() throws IOException {
+        AtomicReference<String> requestMethod = new AtomicReference<>("");
+        AtomicReference<Map<String, Object>> requestBody = new AtomicReference<>(Map.of());
+        Contracts.ApiRequest apiRequest = Contracts.buildRequest(Contracts.InternalApiOperations.START_MASTERY_EVALUATION);
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext(apiRequest.path(), exchange -> {
+            requestMethod.set(exchange.getRequestMethod());
+            requestBody.set(objectMapper.readValue(
+                    exchange.getRequestBody().readAllBytes(),
+                    new TypeReference<Map<String, Object>>() {}
+            ));
+            byte[] body = objectMapper.writeValueAsBytes(Map.of(
+                    "status", "pending",
+                    "job_id", "mastery-job-1",
+                    "request_id", "req-master-1",
+                    "retryable", true,
+                    "retry_after_ms", 75
+            ));
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+
+        var requester = new ConversationMasteryEvaluationRequester(
+                "http://127.0.0.1:" + server.getAddress().getPort(),
+                800,
+                HttpClient.newHttpClient(),
+                objectMapper,
+                Runnable::run
+        );
+
+        requester.requestPracticeAttemptEvaluation(practiceAttempt());
+
+        assertThat(requestMethod).hasValue(apiRequest.method());
+        assertThat(requestBody.get())
+                .containsEntry("user_id", "user-1")
+                .containsEntry("session_id", "session-1")
+                .containsEntry("subject_id", "data-structure")
+                .containsEntry("client_request_id", "practice-attempt:attempt-client-1")
+                .containsKey("question")
+                .doesNotContainKeys("userId", "sessionId", "subjectId", "clientRequestId");
+
+        Map<String, Object> payload = mapValue(requestBody.get().get("payload"));
+        assertThat(payload).containsKeys("attempt", "attempt_payloads", "learning_events", "consumed_signal_ids");
+
+        Map<String, Object> attempt = mapValue(payload.get("attempt"));
+        assertThat(attempt)
+                .containsEntry("attempt_id", "attempt-1")
+                .containsEntry("question_id", "q1")
+                .containsEntry("selected_option", "B")
+                .containsEntry("correct_option", "A")
+                .containsEntry("is_correct", false)
+                .containsEntry("score", 0.0);
+
+        List<?> attemptPayloads = (List<?>) payload.get("attempt_payloads");
+        List<?> learningEvents = (List<?>) payload.get("learning_events");
+        List<Object> consumedSignalIds = listValue(payload.get("consumed_signal_ids"));
+        assertThat(attemptPayloads).hasSize(1);
+        assertThat(learningEvents).hasSize(1);
+        assertThat(consumedSignalIds).containsExactly("attempt-1");
+
+        Map<String, Object> learningEvent = mapValue(learningEvents.getFirst());
+        assertThat(learningEvent)
+                .containsEntry("event_type", "practice_attempt_submitted")
+                .containsEntry("hash_key", "practice_attempt:attempt-client-1");
+    }
+
+    @Test
+    void validatesGeneratedInternalAiJobResponseContract() {
+        var requester = new ConversationMasteryEvaluationRequester(
+                "http://127.0.0.1:1",
+                800,
+                HttpClient.newHttpClient(),
+                objectMapper,
+                Runnable::run
+        );
+        Contracts.ApiRequest apiRequest = Contracts.buildRequest(Contracts.InternalApiOperations.START_MASTERY_EVALUATION);
+
+        assertThat(apiRequest.successStatuses()).containsExactly(200);
+        assertThat(requester.accepted(apiRequest, 200, new InternalAiJobResponse(
+                null,
+                "job-1",
+                "req-1",
+                null,
+                75,
+                true,
+                Contracts.InternalAiJobResponseStatuses.PENDING
+        ))).isTrue();
+        assertThat(requester.accepted(apiRequest, 202, new InternalAiJobResponse(
+                null,
+                "job-1",
+                "req-1",
+                null,
+                75,
+                true,
+                Contracts.InternalAiJobResponseStatuses.PENDING
+        ))).isFalse();
+        assertThat(requester.accepted(apiRequest, 200, new InternalAiJobResponse(
+                null,
+                "job-1",
+                "req-1",
+                Map.of("partial", "payload"),
+                75,
+                true,
+                Contracts.InternalAiJobResponseStatuses.PENDING
+        ))).isFalse();
+        assertThat(requester.accepted(apiRequest, 200, new InternalAiJobResponse(
+                null,
+                "job-1",
+                "req-1",
+                Map.of("final_answer", "done"),
+                75,
+                false,
+                Contracts.InternalAiJobResponseStatuses.COMPLETED
+        ))).isTrue();
+        assertThat(requester.accepted(apiRequest, 200, new InternalAiJobResponse(
+                null,
+                "job-1",
+                "req-1",
+                null,
+                75,
+                false,
+                Contracts.InternalAiJobResponseStatuses.COMPLETED
+        ))).isFalse();
+        assertThat(requester.accepted(apiRequest, 200, new InternalAiJobResponse(
+                null,
+                "job-1",
+                "req-1",
+                Map.of(),
+                75,
+                false,
+                Contracts.InternalAiJobResponseStatuses.COMPLETED
+        ))).isFalse();
+        assertThat(requester.accepted(apiRequest, 200, new InternalAiJobResponse(
+                null,
+                "job-1",
+                "req-1",
+                null,
+                75,
+                false,
+                Contracts.InternalAiJobResponseStatuses.PENDING
+        ))).isFalse();
+        assertThat(requester.accepted(apiRequest, 200, new InternalAiJobResponse(
+                null,
+                "job-1",
+                "req-1",
+                null,
+                null,
+                true,
+                Contracts.InternalAiJobResponseStatuses.PENDING
+        ))).isFalse();
+        assertThat(requester.accepted(apiRequest, 200, new InternalAiJobResponse(
+                null,
+                "job-1",
+                "req-1",
+                null,
+                75,
+                null,
+                Contracts.InternalAiJobResponseStatuses.PENDING
+        ))).isFalse();
+        assertThat(requester.accepted(apiRequest, 200, new InternalAiJobResponse(
+                Map.of("code", "queued_with_error"),
+                "job-1",
+                "req-1",
+                null,
+                75,
+                true,
+                Contracts.InternalAiJobResponseStatuses.PENDING
+        ))).isFalse();
+        assertThat(requester.accepted(apiRequest, 200, new InternalAiJobResponse(
+                Map.of("code", "completed_with_error"),
+                "job-1",
+                "req-1",
+                Map.of("final_answer", "done"),
+                75,
+                false,
+                Contracts.InternalAiJobResponseStatuses.COMPLETED
+        ))).isFalse();
+        assertThat(requester.accepted(apiRequest, 200, new InternalAiJobResponse(
+                Map.of("code", "workflow_error"),
+                "job-1",
+                "req-1",
+                null,
+                75,
+                false,
+                Contracts.InternalAiJobResponseStatuses.FAILED
+        ))).isFalse();
+    }
+
+    private PracticeAttempt practiceAttempt() {
+        Map<String, Object> questionSnapshot = new LinkedHashMap<>();
+        questionSnapshot.put("question", "Which traversal visits root before child nodes?");
+        questionSnapshot.put("knowledge_point", "Tree traversal");
+        questionSnapshot.put("concept_id", "tree-traversal");
+        questionSnapshot.put("correct_option", "A");
+
+        return new PracticeAttempt(
+                "attempt-1",
+                "user-1",
+                "session-1",
+                "data-structure",
+                "q1",
+                questionSnapshot,
+                "B",
+                "A",
+                false,
+                Map.of("analysis_status", Contracts.PracticeAttemptAnalysisStatuses.QUEUED),
+                "attempt-client-1",
+                Instant.parse("2026-01-01T00:00:00Z")
+        );
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> mapValue(Object value) {
+        return (Map<String, Object>) value;
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Object> listValue(Object value) {
+        return (List<Object>) value;
+    }
+}

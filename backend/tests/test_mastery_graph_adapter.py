@@ -220,6 +220,30 @@ class MasteryGraphAdapterTest(unittest.TestCase):
         self.assertLess(update["p_mastery"], update["previous_p_mastery"])
         self.assertEqual(update["status"], "weak")
 
+    def test_string_false_attempt_payload_scores_as_wrong(self) -> None:
+        result = build_graph().compile().invoke(
+            _base_state(
+                history_snapshots=[{"user_id": "u1", "concept_id": "HTTP 缓存", "p_mastery": 0.75}],
+                attempt_payloads=[
+                    {
+                        "attempt_id": "string-false",
+                        "user_id": "u1",
+                        "subject_id": "network",
+                        "knowledge_point": "HTTP 缓存",
+                        "is_correct": "false",
+                        "hint_used": "false",
+                        "hint_count": "0",
+                    }
+                ],
+            )
+        )
+
+        evidence = result["mastery_evidence"][0]
+        self.assertEqual(evidence["observed_score"], 0.0)
+        self.assertFalse(evidence["hint_used"])
+        self.assertEqual(evidence["hint_count"], 0)
+        self.assertLess(result["mastery_updates"][0]["p_mastery"], 0.75)
+
     def test_stale_history_creates_review_signal(self) -> None:
         old_time = (datetime.now(timezone.utc) - timedelta(days=75)).strftime("%Y-%m-%dT%H:%M:%SZ")
         result = build_graph().compile().invoke(

@@ -305,7 +305,7 @@ export function getLearningCenterTarget(): LearningCenterPracticeTarget | null {
     return null;
   }
   return {
-    subjectId: normalizeNotebookId(value.subjectId),
+    notebookId: normalizeNotebookId(value.notebookId || value.subjectId),
     subjectName: value.subjectName || "",
     chapterId: value.chapterId || "",
     chapterName: value.chapterName || "",
@@ -320,7 +320,7 @@ export function getLearningCenterTarget(): LearningCenterPracticeTarget | null {
 export function setLearningCenterTarget(target: LearningCenterPracticeTarget) {
   writeStoreValue(LEARNING_CENTER_TARGET_KEY, {
     ...target,
-    subjectId: normalizeNotebookId(target.subjectId)
+    notebookId: normalizeNotebookId(target.notebookId)
   });
 }
 

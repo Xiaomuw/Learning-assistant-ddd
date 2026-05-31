@@ -1,0 +1,91 @@
+package com.learningassistant.contracts.chat;
+
+import com.learningassistant.contracts.generated.Contracts;
+import java.util.List;
+import java.util.Map;
+
+public record ChatResponse(
+        String sessionId,
+        String questionType,
+        String route,
+        String finalAnswer,
+        Map<String, Object> explanation,
+        List<Map<String, Object>> quizItems,
+        Map<String, Object> quizRequest,
+        Map<String, Object> quizClarification,
+        MemoryPayload memory,
+        String status,
+        String jobId,
+        String requestId,
+        Integer retryAfterMs,
+        Boolean retryable,
+        List<Map<String, Object>> toolCalls,
+        List<Map<String, Object>> externalToolCalls,
+        Map<String, Object> toolInvocationTrace,
+        Boolean webSearchAttempted,
+        Boolean webSearchUsed,
+        String webSearchError,
+        List<Map<String, Object>> traceRecords,
+        String executionMode,
+        String reasoningSummary,
+        String sourceUsage,
+        Map<String, Object> selectedModelProfile,
+        String primaryModelId,
+        String fallbackModelId,
+        Boolean fallbackUsed,
+        String fallbackReason,
+        List<Map<String, Object>> modelAttempts,
+        Integer modelLatencyMs,
+        String streamingMode,
+        Integer streamingTokenCount,
+        String streamingDegradedReason,
+        Boolean degraded
+) {
+    public static ChatResponse completedDirect(
+            ChatRequest request,
+            String requestId,
+            String questionType,
+            String route,
+            String answer,
+            Map<String, Object> explanation,
+            Map<String, Object> trace
+    ) {
+        return new ChatResponse(
+                request.sessionId(),
+                questionType,
+                route,
+                answer,
+                explanation,
+                List.of(),
+                null,
+                null,
+                MemoryPayload.empty(),
+                Contracts.ChatResponseStatuses.COMPLETED,
+                null,
+                requestId,
+                null,
+                false,
+                List.of(),
+                List.of(),
+                trace,
+                false,
+                false,
+                null,
+                List.of(),
+                "direct_answer",
+                null,
+                "no_external_sources",
+                null,
+                null,
+                null,
+                false,
+                null,
+                List.of(),
+                null,
+                "sync",
+                0,
+                null,
+                false
+        );
+    }
+}

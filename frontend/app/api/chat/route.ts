@@ -1,16 +1,27 @@
 import { NextRequest } from "next/server";
+import { buildPublicApiRequest } from "../../../../contracts/generated/typescript/runtime";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const INTERNAL_API_BASE = (
-  process.env.INTERNAL_API_BASE ??
-  process.env.NEXT_PUBLIC_API_BASE ??
-  "http://127.0.0.1:8000/api"
-).replace(/\/$/, "");
+const DEFAULT_INTERNAL_API_BASE = "http://127.0.0.1:8000/api";
+
+function absoluteApiBase(value?: string): string {
+  const normalized = (value ?? "").trim().replace(/\/$/, "");
+  if (normalized.startsWith("http://") || normalized.startsWith("https://")) {
+    return normalized;
+  }
+  return "";
+}
+
+const INTERNAL_API_BASE =
+  absoluteApiBase(process.env.INTERNAL_API_BASE) ||
+  absoluteApiBase(process.env.NEXT_PUBLIC_API_BASE) ||
+  DEFAULT_INTERNAL_API_BASE;
 
 const RETRYABLE_UPSTREAM_STATUS = new Set([502, 503, 504]);
 const MAX_UPSTREAM_CONNECT_RETRIES = 2;
+const STREAM_CHAT_REQUEST = buildPublicApiRequest("streamChat");
 
 function buildProxyError(
   message: string,
@@ -40,19 +51,28 @@ function normalizeProxyError(error: unknown): string {
   return "上游学习引擎连接失败";
 }
 
+function optionalForwardHeader(request: NextRequest, name: string): Record<string, string> {
+  const value = request.headers.get(name);
+  return value ? { [name]: value } : {};
+}
+
 export async function POST(request: NextRequest) {
-  const upstreamUrl = `${INTERNAL_API_BASE}/chat`;
+  const upstreamUrl = `${INTERNAL_API_BASE}${STREAM_CHAT_REQUEST.path}`;
   const rawBody = await request.text();
   let lastError: unknown = null;
 
   for (let attempt = 0; attempt <= MAX_UPSTREAM_CONNECT_RETRIES; attempt += 1) {
     try {
       const upstream = await fetch(upstreamUrl, {
-        method: "POST",
+        method: STREAM_CHAT_REQUEST.method,
         headers: {
           accept: "text/event-stream",
           "content-type": request.headers.get("content-type") ?? "application/json",
           cookie: request.headers.get("cookie") ?? "",
+          ...optionalForwardHeader(request, "authorization"),
+          ...optionalForwardHeader(request, "x-client-request-id"),
+          ...optionalForwardHeader(request, "x-request-id"),
+          ...optionalForwardHeader(request, "x-source-policy"),
         },
         body: rawBody,
         cache: "no-store",

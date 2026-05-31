@@ -100,12 +100,13 @@ function readHeader(headers: Record<string, any> | undefined, name: string) {
 
 function buildTraceHeaders(header: Record<string, string> | undefined) {
   const nextHeader = { ...(header || {}) };
-  const existingRequestId =
-    nextHeader["X-Request-ID"] ||
-    nextHeader["x-request-id"] ||
+  const existingClientRequestId =
     nextHeader["X-Client-Request-ID"] ||
     nextHeader["x-client-request-id"];
-  const clientRequestId = existingRequestId || createClientRequestId();
+  const existingRequestId =
+    nextHeader["X-Request-ID"] ||
+    nextHeader["x-request-id"];
+  const clientRequestId = existingClientRequestId || existingRequestId || createClientRequestId();
   nextHeader["X-Client-Request-ID"] = clientRequestId;
   nextHeader["X-Request-ID"] = existingRequestId || clientRequestId;
   return { header: nextHeader, clientRequestId };

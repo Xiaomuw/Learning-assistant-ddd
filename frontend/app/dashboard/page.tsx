@@ -26,6 +26,7 @@ import {
   type LearningCenterSubject,
   type LearningCenterTopic,
 } from "@/lib/api";
+import { loadStoredNotebookId } from "@/lib/learning-store";
 
 type ConceptWithPath = LearningCenterConcept & {
   subject_id: string;
@@ -181,7 +182,7 @@ function buildPracticeHref(concept: ConceptWithPath | null) {
     return "/practice";
   }
   const params = new URLSearchParams({
-    subject: concept.subject_id,
+    notebook: concept.subject_id,
     concept: concept.concept_id,
     concept_name: concept.concept_name,
   });
@@ -356,10 +357,11 @@ export default function DashboardPage() {
     }
 
     let isMounted = true;
+    const currentNotebookId = loadStoredNotebookId(DEFAULT_SUBJECT_ID);
     setLoadError("");
     setIsLearningCenterLoading(true);
 
-    void fetchLearningCenter(userId)
+    void fetchLearningCenter(userId, currentNotebookId)
       .then((payload) => {
         if (!isMounted) {
           return;

@@ -16,6 +16,7 @@ from loguru import logger
 
 from app.application.errors import (
     ConflictError,
+    NotFoundError,
     ProcessingError,
     RateLimitError,
     ServiceUnavailableError,
@@ -34,6 +35,7 @@ from app.infrastructure.db.repositories.auth import (
     save_refresh_token_record,
     touch_user_last_login,
     update_user_password_hash,
+    update_user_status_record,
 )
 from app.application.auth.verification import (
     REGISTER_CODE_TTL_SECONDS,
@@ -64,6 +66,7 @@ from app.infrastructure.auth.security import (
 )
 from app.shared.schemas.contracts import (
     AuthSessionResult,
+    AuthUserCredentialsRecord,
     AuthUserView,
     MessageResult,
     VerificationDispatchResult,
@@ -147,6 +150,13 @@ def _normalize_email(email: str) -> str:
     return str(email).strip().lower()
 
 
+def _normalize_user_status(status: str) -> str:
+    normalized = str(status or "").strip().lower()
+    if normalized not in {"active", "disabled"}:
+        raise ValidationError("用户状态只能设置为 active 或 disabled")
+    return normalized
+
+
 def _enforce_register_code_ip_rate_limit(client_host: str | None) -> None:
     host = str(client_host or "").strip()
     if not host or _REGISTER_CODE_IP_WINDOW_SECONDS <= 0 or _REGISTER_CODE_IP_MAX_REQUESTS <= 0:
@@ -202,6 +212,28 @@ def _issue_auth_session(user: AuthUserView) -> AuthSessionResult:
         access_token=access_token,
         refresh_token=refresh_token,
     )
+
+
+def set_user_account_status(*, user_id: str, status: str) -> AuthUserCredentialsRecord:
+    normalized_user_id = str(user_id or "").strip()
+    if not normalized_user_id:
+        raise ValidationError("缺少用户 ID")
+    normalized_status = _normalize_user_status(status)
+    record = update_user_status_record(normalized_user_id, normalized_status)
+    if record is None:
+        raise NotFoundError(f"用户 '{normalized_user_id}' 不存在")
+    if normalized_status != "active":
+        revoke_refresh_tokens_for_user(normalized_user_id)
+    return record
+
+
+def revoke_user_refresh_tokens(*, user_id: str) -> int:
+    normalized_user_id = str(user_id or "").strip()
+    if not normalized_user_id:
+        raise ValidationError("缺少用户 ID")
+    if get_user_auth_record_by_id(normalized_user_id) is None:
+        raise NotFoundError(f"用户 '{normalized_user_id}' 不存在")
+    return revoke_refresh_tokens_for_user(normalized_user_id)
 
 
 def _exchange_wechat_mini_code(code: str) -> dict[str, Any]:

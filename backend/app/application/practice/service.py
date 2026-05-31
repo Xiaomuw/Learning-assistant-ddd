@@ -4,6 +4,7 @@ from typing import Callable
 
 from loguru import logger
 
+from app.application.errors import NotFoundError, ValidationError
 from app.application.practice.graph_facts import (
     update_graph_mastery_from_practice_attempt,
 )
@@ -24,6 +25,13 @@ from app.infrastructure.db.repositories.practice import (
     fail_practice_attempt_finalization_job,
     get_practice_attempt_record_by_id,
     list_due_practice_attempt_finalization_jobs,
+)
+from app.infrastructure.db.repositories.practice_questions import (
+    PracticeQuestionImportResult,
+    PracticeQuestionValidationError,
+    delete_practice_question,
+    get_practice_question,
+    import_practice_questions,
 )
 from app.infrastructure.db.repositories.subjects import get_subject_record
 from app.shared.schemas.contracts import PracticeRecommendation, PracticeRecommendationsResult, PracticeSubmissionResult
@@ -146,6 +154,38 @@ def run_due_practice_attempt_finalization_jobs(limit: int = 20) -> dict[str, int
         else:
             summary["failed"] += 1
     return summary
+
+
+def import_practice_question_items(
+    *,
+    raw_items: list[dict],
+    on_conflict: str = "skip",
+    source_file: str = "",
+) -> PracticeQuestionImportResult:
+    if not raw_items:
+        raise ValidationError("导入题目不能为空")
+    try:
+        return import_practice_questions(
+            raw_items,
+            on_conflict=on_conflict,
+            source_file=source_file,
+        )
+    except PracticeQuestionValidationError as exc:
+        raise ValidationError(str(exc)) from exc
+    except ValueError as exc:
+        raise ValidationError(str(exc)) from exc
+
+
+def retire_practice_question_item(question_id: str) -> str:
+    normalized_question_id = str(question_id or "").strip()
+    if not normalized_question_id:
+        raise ValidationError("缺少题目 ID")
+    if get_practice_question(normalized_question_id) is None:
+        raise NotFoundError(f"题目 '{normalized_question_id}' 不存在")
+    deleted = delete_practice_question(normalized_question_id)
+    if not deleted:
+        raise NotFoundError(f"题目 '{normalized_question_id}' 不存在")
+    return normalized_question_id
 
 
 def _finalization_from_job(job: dict) -> PracticeAttemptFinalization | None:

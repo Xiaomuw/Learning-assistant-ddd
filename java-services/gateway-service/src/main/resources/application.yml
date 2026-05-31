@@ -1,0 +1,21 @@
+server:
+  port: ${GATEWAY_SERVICE_PORT:8100}
+
+spring:
+  application:
+    name: gateway-service
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+learning:
+  gateway:
+    identity-service-url: ${IDENTITY_SERVICE_URL:http://localhost:8101}
+    knowledge-service-url: ${KNOWLEDGE_SERVICE_URL:http://localhost:8102}
+    conversation-service-url: ${CONVERSATION_SERVICE_URL:http://localhost:8103}
+    practice-service-url: ${PRACTICE_SERVICE_URL:http://localhost:8104}
+    mastery-service-url: ${MASTERY_SERVICE_URL:http://localhost:8105}
+    settings-service-url: ${SETTINGS_SERVICE_URL:http://localhost:8106}

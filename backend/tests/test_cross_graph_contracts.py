@@ -348,6 +348,20 @@ class CrossGraphContractsTest(unittest.TestCase):
                 f"Orchestrator must not write domain fact repositories directly: {path} has {leaked}",
             )
 
+    def test_orchestrator_production_nodes_do_not_expose_stub_markers(self) -> None:
+        forbidden_literals = {
+            "question_generation_graph_stub",
+            "mastery_evaluation_graph_stub",
+            '"stub": True',
+            "'stub': True",
+        }
+
+        for path in _py_files("orchestrator"):
+            with self.subTest(path=str(path.relative_to(REPO_ROOT))):
+                content = path.read_text(encoding="utf-8")
+                leaked = {literal for literal in forbidden_literals if literal in content}
+                self.assertFalse(leaked, f"orchestrator production path exposes placeholder markers: {leaked}")
+
     def test_notebook_only_blocks_web_search_capability(self) -> None:
         decision = ToolPolicyResolver().resolve(
             source_policy=SourcePolicy.NOTEBOOK_ONLY,

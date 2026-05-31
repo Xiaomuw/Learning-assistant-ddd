@@ -220,7 +220,7 @@ export default function PracticePage() {
       const result = await createPracticePack({
         user_id: userId,
         session_id: nextSessionId,
-        subject_id: target.subjectId,
+        subject_id: target.notebookId,
         request_text: `针对「${target.conceptName}」生成 5 道 408 风格单选题`,
         current_practice_question: null,
         last_practice_pack: [],
@@ -234,14 +234,14 @@ export default function PracticePage() {
         }
       });
       const items = (result.items || []).map((item) =>
-        normalizeQuizItem(item, result.subject_id || target.subjectId, nextSessionId, target)
+        normalizeQuizItem(item, result.subject_id || target.notebookId, nextSessionId, target)
       );
       if (!items.length) {
         setError(result.message || "定向出题暂时没有生成新题，请换个知识点再试。");
         clearLearningCenterTarget();
         return false;
       }
-      hydratePractice(items, nextSessionId, result.subject_id || target.subjectId);
+      hydratePractice(items, nextSessionId, result.subject_id || target.notebookId);
       clearLearningCenterTarget();
       return true;
     } catch (err: any) {
@@ -313,11 +313,12 @@ export default function PracticePage() {
     }
 
     try {
-      const latest = await fetchLatestQuizBundle(userId);
+      const activeNotebookId = getStoredNotebookId();
+      const latest = await fetchLatestQuizBundle(userId, activeNotebookId);
       const latestItems = Array.isArray(latest.quiz_items) ? latest.quiz_items : [];
       if (latestItems.length > 0) {
         const nextSessionId = latest.session_id || createSessionId();
-        const nextNotebookId = latest.subject_id || getStoredNotebookId();
+        const nextNotebookId = latest.subject_id || activeNotebookId;
         hydratePractice(
           latestItems.map((item) => normalizeQuizItem(item, nextNotebookId, nextSessionId)),
           nextSessionId,

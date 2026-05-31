@@ -109,7 +109,7 @@ def invoke_qa_graph(state: OrchestratorState) -> dict[str, Any]:
     return ChildGraphInvokerFactory.from_state(state).for_graph(GraphType.QA).invoke(state)
 
 
-def question_generation_graph_stub(state: OrchestratorState) -> dict[str, Any]:
+def invoke_question_generation_graph(state: OrchestratorState) -> dict[str, Any]:
     from app.orchestration.graphs.orchestrator.child_invokers import ChildGraphInvokerFactory
 
     return ChildGraphInvokerFactory.from_state(state).for_graph(GraphType.QUESTION_GENERATION).invoke(state)
@@ -143,7 +143,7 @@ def direct_response(state: OrchestratorState) -> dict[str, Any]:
     )
 
 
-def mastery_evaluation_graph_stub(state: OrchestratorState) -> dict[str, Any]:
+def invoke_mastery_evaluation_graph(state: OrchestratorState) -> dict[str, Any]:
     from app.orchestration.graphs.orchestrator.child_invokers import ChildGraphInvokerFactory
 
     return ChildGraphInvokerFactory.from_state(state).for_graph(GraphType.MASTERY).invoke(state)
@@ -155,10 +155,22 @@ def top_level_clarify_or_refuse(state: OrchestratorState) -> dict[str, Any]:
     quiz_request = state.get("quiz_request") if isinstance(state.get("quiz_request"), dict) else {}
     quiz_clarification = state.get("quiz_clarification") if isinstance(state.get("quiz_clarification"), dict) else {}
     if quiz_request and quiz_clarification:
+        answer = "我可以帮你出题，但需要先确定练习方向。"
+        response = FinalResponse(
+            answer=answer,
+            source_level=SourceLevel.NONE,
+            ui_payload={
+                "target_graph_type": GraphType.ORCHESTRATOR.value,
+                "answer_mode": "quiz_clarification",
+                "quiz_request": quiz_request,
+                "quiz_clarification": quiz_clarification,
+            },
+        )
         return _child_result_update(
             GraphType.ORCHESTRATOR,
             {
-                "answer": "我可以帮你出题，但需要先确定练习方向。",
+                "answer": answer,
+                "final_response": response.model_dump(mode="json"),
                 "quiz_request": quiz_request,
                 "quiz_clarification": quiz_clarification,
             },
@@ -166,9 +178,18 @@ def top_level_clarify_or_refuse(state: OrchestratorState) -> dict[str, Any]:
             trace_node="top_level_clarify_or_refuse",
         )
 
+    answer = "我需要更明确的学习目标，才能把请求路由到合适的学习图。"
+    response = FinalResponse(
+        answer=answer,
+        source_level=SourceLevel.NONE,
+        ui_payload={
+            "target_graph_type": GraphType.ORCHESTRATOR.value,
+            "answer_mode": "intent_clarification",
+        },
+    )
     return _child_result_update(
         GraphType.ORCHESTRATOR,
-        {"answer": "我需要更明确的学习目标，才能把请求路由到合适的学习图。", "stub": True},
+        {"answer": answer, "final_response": response.model_dump(mode="json")},
         status="needs_clarification",
         trace_node="top_level_clarify_or_refuse",
     )

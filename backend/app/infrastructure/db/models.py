@@ -249,6 +249,53 @@ class UserModel(Base):
     )
 
 
+class AdminRoleModel(Base):
+    __tablename__ = "admin_roles"
+
+    user_id: Mapped[str] = mapped_column(String(100), primary_key=True)
+    role: Mapped[str] = mapped_column(String(50), nullable=False, default="admin")
+    permissions: Mapped[list] = mapped_column(GraphJSON, nullable=False, default=list)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    granted_by: Mapped[str] = mapped_column(String(100), nullable=False, default="")
+    created_at: Mapped[object] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+    updated_at: Mapped[object] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+
+    __table_args__ = (
+        Index("idx_admin_roles_active_role", "is_active", "role"),
+    )
+
+
+class AdminAuditLogModel(Base):
+    __tablename__ = "admin_audit_logs"
+
+    id: Mapped[str] = mapped_column(String(100), primary_key=True)
+    actor_user_id: Mapped[str] = mapped_column(String(100), nullable=False)
+    action: Mapped[str] = mapped_column(String(120), nullable=False)
+    target_type: Mapped[str] = mapped_column(String(80), nullable=False)
+    target_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    payload_json: Mapped[dict] = mapped_column(GraphJSON, nullable=False, default=dict)
+    created_at: Mapped[object] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+
+    __table_args__ = (
+        Index("idx_admin_audit_logs_actor_created", "actor_user_id", "created_at"),
+        Index("idx_admin_audit_logs_target", "target_type", "target_id"),
+        Index("idx_admin_audit_logs_action", "action"),
+    )
+
+
 class AuthRefreshTokenModel(Base):
     __tablename__ = "auth_refresh_tokens"
 

@@ -21,7 +21,10 @@ from app.infrastructure.auth.email_sender import (  # noqa: E402
     EmailSenderConfigurationError,
     send_register_verification_email,
 )
-from scripts.check_environment import find_dotenv_shell_compatibility_issues  # noqa: E402
+from scripts.check_environment import (  # noqa: E402
+    apply_local_check_defaults,
+    find_dotenv_shell_compatibility_issues,
+)
 
 
 class EnvironmentValidationTest(unittest.TestCase):
@@ -76,6 +79,39 @@ class EnvironmentValidationTest(unittest.TestCase):
 
         self.assertEqual(len(issues), 1)
         self.assertEqual(issues[0].key, "SMTP_FROM_NAME")
+
+    def test_local_check_defaults_fill_missing_startup_required_values(self) -> None:
+        with patch.dict(
+            os.environ,
+            {
+                "BACKEND_CHECK_DATABASE_URL": "postgresql+psycopg://test:test@127.0.0.1:5432/app",
+                "BACKEND_CHECK_JWT_SECRET_KEY": "local-check-env-test-secret-1234567890",
+                "BACKEND_CHECK_APP_ENV": "development",
+            },
+            clear=True,
+        ):
+            applied = apply_local_check_defaults()
+            validate_startup_environment()
+
+        self.assertEqual(applied, ("DATABASE_URL", "JWT_SECRET_KEY", "APP_ENV"))
+
+    def test_local_check_defaults_do_not_override_loaded_dotenv_values(self) -> None:
+        with patch.dict(
+            os.environ,
+            {
+                "DATABASE_URL": "mysql+pymysql://user:pass@127.0.0.1:3306/app",
+                "JWT_SECRET_KEY": "replace-with-a-32-byte-or-longer-secret",
+                "BACKEND_CHECK_DATABASE_URL": "postgresql+psycopg://test:test@127.0.0.1:5432/app",
+                "BACKEND_CHECK_JWT_SECRET_KEY": "local-check-env-test-secret-1234567890",
+            },
+            clear=True,
+        ):
+            applied = apply_local_check_defaults()
+            with self.assertRaises(EnvironmentValidationError) as ctx:
+                validate_startup_environment()
+
+        self.assertEqual(applied, ("APP_ENV",))
+        self.assertIn("PostgreSQL", str(ctx.exception))
 
     def test_validate_startup_environment_accepts_postgres_and_strong_jwt(self) -> None:
         with patch.dict(
@@ -169,6 +205,25 @@ class EnvironmentValidationTest(unittest.TestCase):
             with self.assertRaises(EnvironmentValidationError) as ctx:
                 validate_startup_environment()
         self.assertIn("PostgreSQL", str(ctx.exception))
+
+    def test_validate_startup_environment_rejects_production_local_embedding_provider(self) -> None:
+        with patch.dict(
+            os.environ,
+            {
+                "DATABASE_URL": "postgresql+psycopg://test:test@127.0.0.1:5432/app",
+                "JWT_SECRET_KEY": "learning-assistant-test-secret-2026",
+                "APP_ENV": "production",
+                "AUTH_COOKIE_SECURE": "true",
+                "CORS_ALLOW_ORIGINS": "https://learn.example.com",
+                "WECHAT_MINI_APP_ID": "wx1234567890abcdef",
+                "WECHAT_MINI_APP_SECRET": "secret-1234567890abcdef",
+                "EMBEDDING_PROVIDER": "local",
+            },
+            clear=True,
+        ):
+            with self.assertRaises(EnvironmentValidationError) as ctx:
+                validate_startup_environment()
+        self.assertIn("EMBEDDING_PROVIDER=local", str(ctx.exception))
 
     def test_validate_startup_environment_rejects_placeholder_jwt(self) -> None:
         with patch.dict(

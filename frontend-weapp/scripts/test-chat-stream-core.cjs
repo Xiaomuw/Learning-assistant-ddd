@@ -1,11 +1,10 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const os = require("node:os");
+const Module = require("node:module");
 const path = require("node:path");
 const ts = require("typescript");
 
 const root = path.resolve(__dirname, "..");
-const outfile = path.join(os.tmpdir(), `chat-stream-core-test-${process.pid}.cjs`);
 
 function toArrayBuffer(bytes) {
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
@@ -19,13 +18,19 @@ function buildCoreModule() {
       target: ts.ScriptTarget.ES2020
     }
   });
-  fs.writeFileSync(outfile, compiled.outputText);
-  return require(outfile);
+  const filename = path.join(root, "src/services/chat-stream-core.test.cjs");
+  const mod = new Module(filename, module);
+  mod.filename = filename;
+  mod.paths = Module._nodeModulePaths(path.dirname(filename));
+  mod._compile(compiled.outputText, filename);
+  return mod.exports;
 }
 
 const {
+  boundedChatJobRetryAfterMs,
   buildDisplayAnswerContent,
   buildChatStreamPayload,
+  chatJobPollDecision,
   createSSEParser,
   dedupeDisplayAnswer,
   decodeUtf8,
@@ -33,7 +38,7 @@ const {
   recordStreamEventDiagnostics
 } = buildCoreModule();
 
-try {
+{
   {
     assert.deepEqual(
       buildChatStreamPayload({
@@ -57,9 +62,10 @@ try {
         session_id: "s1",
         question: "联网搜索 HTTP/3 现状",
         subject_id: "computer-network",
-        allow_web: true
-      }).allow_web,
-      true
+        allow_web: true,
+        client_request_id: " client-1 "
+      }).client_request_id,
+      "client-1"
     );
     const sharedPayload = buildChatStreamPayload({
       user_id: "u1",
@@ -79,9 +85,19 @@ try {
     });
     const chatStreamSource = fs.readFileSync(path.join(root, "src/services/chat-stream.ts"), "utf8");
     assert.equal(
-      (chatStreamSource.match(/data: requestPayload/g) || []).length,
+      (chatStreamSource.match(/buildPublicApiRequest\("chatSync", \{ body: requestPayload \}\)/g) || []).length,
+      1,
+      "sync fallback should build its request from generated chatSync metadata"
+    );
+    assert.equal(
+      (chatStreamSource.match(/buildPublicApiRequest\("streamChat", \{ body: requestPayload \}\)/g) || []).length,
+      1,
+      "chunked transport should build its request from generated streamChat metadata"
+    );
+    assert.equal(
+      (chatStreamSource.match(/data: syncRequest\.body|data: streamRequest\.body/g) || []).length,
       2,
-      "chunked and sync fallback transports should both send requestPayload"
+      "chunked and sync fallback transports should both send generated request bodies"
     );
     assert.equal(
       (chatStreamSource.match(/data: payload/g) || []).length,
@@ -176,6 +192,68 @@ try {
   }
 
   {
+    assert.equal(boundedChatJobRetryAfterMs(undefined), 2000);
+    assert.equal(boundedChatJobRetryAfterMs(50), 1000);
+    assert.equal(boundedChatJobRetryAfterMs(15000), 10000);
+    assert.equal(boundedChatJobRetryAfterMs("3200"), 3200);
+
+    assert.deepEqual(
+      chatJobPollDecision({
+        status: "completed",
+        retry_after_ms: 500,
+        response: { final_answer: "完成" }
+      }),
+      {
+        status: "completed",
+        retryAfterMs: 1000,
+        response: { final_answer: "完成" }
+      }
+    );
+
+    assert.deepEqual(
+      chatJobPollDecision({
+        status: "failed",
+        retry_after_ms: 12000,
+        error: { error: "后台任务失败", reason: "chat_job_failed" }
+      }),
+      {
+        status: "failed",
+        retryAfterMs: 10000,
+        error: { error: "后台任务失败", reason: "chat_job_failed" }
+      }
+    );
+
+    assert.deepEqual(
+      chatJobPollDecision({ status: "pending", retry_after_ms: 2500 }),
+      {
+        status: "pending",
+        retryAfterMs: 2500
+      }
+    );
+
+    assert.deepEqual(
+      chatJobPollDecision({
+        status: "expired",
+        job_id: "job-expired",
+        request_id: "req-expired",
+        retry_after_ms: 2500
+      }),
+      {
+        status: "failed",
+        retryAfterMs: 2500,
+        error: {
+          error: "Chat job returned non-contract status expired",
+          reason: "chat_job_status_contract_violation",
+          actual_status: "expired",
+          job_id: "job-expired",
+          request_id: "req-expired",
+          retryable: false
+        }
+      }
+    );
+  }
+
+  {
     const diagnostics = {
       transport: "chunked",
       chunkSupported: true,
@@ -221,6 +299,18 @@ try {
       recordStreamEventDiagnostics(
         diagnostics,
         "answer_delta",
+        { delta: " 应用层协议", streaming_mode: "token", is_synthetic_delta: "false" },
+        32
+      ),
+      { force: false }
+    );
+    assert.equal(diagnostics.realTokenDeltaCount, 3);
+    assert.equal(diagnostics.syntheticDeltaCount, 0);
+
+    assert.deepEqual(
+      recordStreamEventDiagnostics(
+        diagnostics,
+        "answer_delta",
         { delta: "HTTP 是应用层协议。", streaming_mode: "node", is_synthetic_delta: true },
         35
       ),
@@ -231,6 +321,4 @@ try {
   }
 
   console.log("chat-stream core tests passed");
-} finally {
-  fs.rmSync(outfile, { force: true });
 }

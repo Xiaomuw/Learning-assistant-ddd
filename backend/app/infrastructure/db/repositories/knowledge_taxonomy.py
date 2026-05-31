@@ -41,9 +41,11 @@ def sync_knowledge_taxonomy(registry: ConceptRegistry | None = None) -> int:
         # so PostgreSQL never sees kb_chapter/kb_topic/kb_concept first.
         session.flush()
 
+        nodes = registry.list_candidates(limit=10_000)
+
         chapter_seen: set[str] = set()
         topic_seen: set[str] = set()
-        for index, node in enumerate(registry.list_candidates(limit=10_000), start=1):
+        for index, node in enumerate(nodes, start=1):
             if node.chapter_id not in chapter_seen:
                 _upsert_chapter(session, node=node, sort_order=index)
                 chapter_seen.add(node.chapter_id)
@@ -52,6 +54,13 @@ def sync_knowledge_taxonomy(registry: ConceptRegistry | None = None) -> int:
                 _upsert_topic(session, node=node, sort_order=index)
                 topic_seen.add(node.topic_id)
                 written += 1
+
+        # The taxonomy ORM models intentionally do not define relationships.
+        # Flush chapters/topics before concepts so FK checks never depend on
+        # SQLAlchemy's insert ordering for unrelated mapped classes.
+        session.flush()
+
+        for node in nodes:
             _upsert_concept(session, node=node)
             written += 1
         session.flush()

@@ -31,9 +31,9 @@
 backend/
 ├── app/
 │   ├── interfaces/
-│   │   ├── api/      # HTTP 路由、SSE、请求/响应 DTO
+│   │   ├── api/      # HTTP 路由、SSE、请求/响应 DTO；admin 子模块统一挂 /api/admin/*
 │   │   └── auth/     # 登录注册、JWT、cookie、邮箱验证码、SMTP 的 HTTP 翻译层
-│   ├── application/  # auth / chat / notebooks / ingest / model_config 等用例编排
+│   ├── application/  # auth / chat / notebooks / ingest / model_config / admin 等用例编排
 │   ├── orchestration/
 │   │   ├── graphs/   # orchestrator / QA / question generation / mastery graphs
 │   │   └── platform/ # LangGraph Platform sidecar graph / lifespan
@@ -83,8 +83,11 @@ flowchart LR
 你只需要记住：
 
 - `app/interfaces/api/chat.py` 是薄控制器，只做 HTTP 入参、鉴权、SSE 包装和响应映射
+- `backend/app/interfaces/api/admin/` 是独立后台 HTTP 翻译层，只挂载 `/api/admin/*`，并保持 `include_in_schema=False`
 - `app/interfaces/api/chat_presenter.py` 只做 SSE 节点事件到 HTTP 事件的映射
 - `app/interfaces/auth/router.py` 现在只做 HTTP / cookie 翻译，认证编排已下沉到 `app/application/auth/service.py`
+- `backend/app/application/admin/` 是后台 use case façade：负责权限后只做安全汇总、审计和调用已有业务 application service，不直接绕过边界写业务表
+- legacy public 高危写路由只保留兼容入口，必须 admin-gated/deprecated，并委托 `backend/app/application/admin/`；普通 H5/小程序路径不应把这些 mutation 当成功能力
 - `app/application/chat/service.py` 是 chat use case façade，只协调 state builder、orchestrator runtime 和 persistence
 - `app/application/chat/state_builder.py` 负责把请求上下文装配成 `AgentState`
 - `app/application/chat/orchestrator_runtime.py` 负责调用 `LearningOrchestratorGraph`
@@ -104,6 +107,7 @@ flowchart LR
 - `app/infrastructure/ingest/*` 负责 PDF / URL 内容提取
 - `app/infrastructure/llm/provider.py` 是 LLM façade；环境配置、模型目录和客户端工厂已拆到 `config.py`、`catalog.py`、`clients.py`
 - `app/services/notebook_knowledge_base.py` 是 notebook 知识库的正式 gateway，use case 不再直接调用底层向量库函数
+- `app/infrastructure/db/repositories/admin_roles.py` 和 `admin_audit_logs.py` 只服务后台权限与审计；admin 合同单独维护在 `contracts/admin-api.openapi.yaml`
 - `app/infrastructure/db/repositories/__init__.py` 只导出当前正式仓储能力；正式仓储入口是 `subjects.py`、`sessions.py`、`users.py`、`settings.py`、`practice.py` 等子模块
 
 ## 4. 三层记忆在哪里

@@ -1,0 +1,8 @@
+# syntax=docker/dockerfile:1.7
+ARG JAVA_MAVEN_IMAGE=maven:3.9.9-eclipse-temurin-21
+FROM ${JAVA_MAVEN_IMAGE}
+
+WORKDIR /workspace
+COPY . .
+
+RUN --mount=type=cache,id=learning-java-maven-repository,target=/root/.m2,sharing=locked mvn test

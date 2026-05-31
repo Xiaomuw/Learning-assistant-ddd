@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import os
 import sys
 from pathlib import Path
 
@@ -23,6 +24,12 @@ from app.infrastructure.config.validation import (  # noqa: E402
     validate_startup_environment,
 )
 from app.infrastructure.llm.langsmith import get_langsmith_health_status  # noqa: E402
+
+LOCAL_CHECK_DEFAULT_DATABASE_URL = (
+    "postgresql+psycopg://learning_user:learning_password@127.0.0.1:5432/learning_assistant"
+)
+LOCAL_CHECK_DEFAULT_JWT_SECRET_KEY = "local-check-only-jwt-secret-20260529-at-least-32-bytes"
+LOCAL_CHECK_DEFAULT_APP_ENV = "development"
 
 
 @dataclass(frozen=True)
@@ -92,6 +99,30 @@ def _strip_inline_comment(value: str) -> str:
     return value.rstrip()
 
 
+def _env_truthy(name: str) -> bool:
+    return (os.getenv(name) or "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _env_default(name: str, fallback: str) -> str:
+    configured = (os.getenv(name) or "").strip()
+    return configured or fallback
+
+
+def apply_local_check_defaults() -> tuple[str, ...]:
+    """Apply local-only defaults for make check-backend-env after dotenv is loaded."""
+    defaults = {
+        "DATABASE_URL": _env_default("BACKEND_CHECK_DATABASE_URL", LOCAL_CHECK_DEFAULT_DATABASE_URL),
+        "JWT_SECRET_KEY": _env_default("BACKEND_CHECK_JWT_SECRET_KEY", LOCAL_CHECK_DEFAULT_JWT_SECRET_KEY),
+        "APP_ENV": _env_default("BACKEND_CHECK_APP_ENV", LOCAL_CHECK_DEFAULT_APP_ENV),
+    }
+    applied: list[str] = []
+    for key, value in defaults.items():
+        if key not in os.environ:
+            os.environ[key] = value
+            applied.append(key)
+    return tuple(applied)
+
+
 def main() -> int:
     dotenv_path = BACKEND_ROOT / ".env"
     shell_issues = find_dotenv_shell_compatibility_issues(dotenv_path)
@@ -102,6 +133,9 @@ def main() -> int:
         return 1
 
     load_dotenv(dotenv_path=dotenv_path)
+    applied_local_defaults: tuple[str, ...] = ()
+    if _env_truthy("BACKEND_CHECK_USE_LOCAL_DEFAULTS"):
+        applied_local_defaults = apply_local_check_defaults()
 
     try:
         validate_startup_environment()
@@ -110,6 +144,8 @@ def main() -> int:
         return 1
 
     print("✅ 启动级环境检查通过")
+    if applied_local_defaults:
+        print(f"ℹ️  使用本地校验默认值: {', '.join(applied_local_defaults)}")
     for warning in collect_environment_warnings():
         print(f"⚠️  {warning}")
     langsmith_health = get_langsmith_health_status()

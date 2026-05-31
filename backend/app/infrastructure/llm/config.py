@@ -8,6 +8,8 @@ DEFAULT_NVIDIA_BASE_URL = "https://integrate.api.nvidia.com/v1"
 DEFAULT_CHAT_MODEL = "deepseek-v4-pro"
 DEFAULT_EMBEDDING_MODEL = "models/gemini-embedding-2"
 DEFAULT_OPENAI_COMPATIBLE_EMBEDDING_MODEL = "text-embedding-3-small"
+DEFAULT_LOCAL_EMBEDDING_MODEL = "local-deterministic-embedding"
+DEFAULT_LOCAL_EMBEDDING_DIMENSION = 384
 DEFAULT_FALLBACK_CHAT_MODEL = "deepseek-v4-flash"
 DEFAULT_NVIDIA_GLM_MODEL = "z-ai/glm4.7"
 DEFAULT_LLM_TIMEOUT_SECONDS = 20.0
@@ -215,7 +217,7 @@ def get_openai_compatible_base_url() -> str:
 
 
 def get_embedding_provider() -> str:
-    """返回当前配置的 Embedding provider: 'google' 或 'openai-compatible'。"""
+    """返回当前配置的 Embedding provider: 'google', 'openai-compatible', or dev-only 'local'."""
     return (os.getenv("EMBEDDING_PROVIDER") or "google").strip().lower()
 
 
@@ -237,6 +239,23 @@ def get_google_embedding_model() -> str:
     return (os.getenv("GOOGLE_EMBEDDING_MODEL") or DEFAULT_EMBEDDING_MODEL).strip()
 
 
+def get_local_embedding_model() -> str:
+    return (
+        os.getenv("LOCAL_EMBEDDING_MODEL", DEFAULT_LOCAL_EMBEDDING_MODEL).strip()
+        or DEFAULT_LOCAL_EMBEDDING_MODEL
+    )
+
+
+def get_local_embedding_dimension() -> int:
+    raw = (os.getenv("LOCAL_EMBEDDING_DIMENSION") or "").strip()
+    if not raw:
+        return DEFAULT_LOCAL_EMBEDDING_DIMENSION
+    try:
+        return min(4096, max(8, int(raw)))
+    except ValueError:
+        return DEFAULT_LOCAL_EMBEDDING_DIMENSION
+
+
 def get_embedding_base_url() -> str:
     return os.getenv("OPENAI_EMBEDDING_BASE_URL") or get_openai_compatible_base_url()
 
@@ -246,6 +265,8 @@ def get_embedding_model() -> str:
     provider = get_embedding_provider()
     if provider == "google":
         return get_google_embedding_model()
+    if provider == "local":
+        return get_local_embedding_model()
     return (
         os.getenv("OPENAI_EMBEDDING_MODEL", DEFAULT_OPENAI_COMPATIBLE_EMBEDDING_MODEL).strip()
         or DEFAULT_OPENAI_COMPATIBLE_EMBEDDING_MODEL
@@ -333,6 +354,13 @@ def get_embedding_model_connection(model_id: str | None = None) -> EmbeddingMode
             base_url="",  # Google SDK 不使用 base_url
             provider="Google",
         )
+    if provider == "local":
+        return EmbeddingModelConnection(
+            model_id=get_local_embedding_model(),
+            api_key=None,
+            base_url="",
+            provider="Local",
+        )
     base_url = get_embedding_base_url()
     return EmbeddingModelConnection(
         model_id=(model_id or get_embedding_model()).strip() or DEFAULT_OPENAI_COMPATIBLE_EMBEDDING_MODEL,
@@ -348,8 +376,8 @@ def get_fallback_embedding_model_connection() -> EmbeddingModelConnection | None
     if not fallback_model:
         return None
     provider = get_embedding_provider()
-    if provider == "google":
-        return None  # Google 模型暂不配置 fallback
+    if provider in {"google", "local"}:
+        return None  # Google/local 模型暂不配置 fallback
     base_url = get_embedding_base_url()
     return EmbeddingModelConnection(
         model_id=fallback_model,

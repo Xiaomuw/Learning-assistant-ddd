@@ -182,6 +182,21 @@ $shadow-md: 4px 6px 0px 0px $neo-ink;
   overflow-wrap: anywhere;
 }
 
+.message-error-meta {
+  display: block;
+  margin-top: 12px;
+  border: 2px solid $neo-ink;
+  border-radius: 12px;
+  padding: 8px 10px;
+  background: rgba(255, 255, 255, 0.55);
+  color: rgba(30, 41, 59, 0.7);
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.4;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
 .answer-content {
   margin-top: 12px;
   color: $neo-ink;

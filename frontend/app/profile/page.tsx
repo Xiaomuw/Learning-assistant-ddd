@@ -27,6 +27,7 @@ import { useAuth } from "@/components/AuthProvider";
 import BottomNav from "@/components/BottomNav";
 import ModelSelectorCard from "@/components/ModelSelectorCard";
 import AgentStyleEditor from "@/components/AgentStyleEditor";
+import EditNotebookModal from "@/components/EditNotebookModal";
 import SessionSummaryCard, {
   hasSessionSummary,
 } from "@/components/SessionSummaryCard";
@@ -40,7 +41,6 @@ import {
   fetchPracticeRecommendations,
   fetchSessions,
   fetchUserProfile,
-  updateModelConfig,
   updateUserProfile,
   type ChatSession,
   type ModelConfig,
@@ -66,7 +66,6 @@ export default function ProfilePage() {
   const [modelConfig, setModelConfig] = useState<ModelConfig | null>(null);
   const [isLoadingModelConfig, setIsLoadingModelConfig] = useState(false);
   const [modelConfigError, setModelConfigError] = useState<string | null>(null);
-  const [isSwitchingModel, setIsSwitchingModel] = useState(false);
   const [showModelSettings, setShowModelSettings] = useState(false);
   const [modelHealthStatus, setModelHealthStatus] = useState<
     "idle" | "checking" | "ok" | "error"
@@ -86,6 +85,8 @@ export default function ProfilePage() {
   const [knowledgeStatusByNotebookId, setKnowledgeStatusByNotebookId] = useState<
     Record<string, NotebookKnowledgeStatus>
   >({});
+  const [showNotebookManager, setShowNotebookManager] = useState(false);
+  const [editingNotebook, setEditingNotebook] = useState<Notebook | null>(null);
 
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [showHistoryManager, setShowHistoryManager] = useState(false);
@@ -255,6 +256,22 @@ export default function ProfilePage() {
     setNotice({ tone, text });
   }
 
+  async function refreshNotebooksAndStatuses() {
+    const remoteNotebooks = await fetchNotebooks();
+    setNotebooks(remoteNotebooks);
+    const results = await Promise.allSettled(
+      remoteNotebooks.map((notebook) => fetchNotebookKnowledgeStatus(notebook.id))
+    );
+    const nextStatus: Record<string, NotebookKnowledgeStatus> = {};
+    results.forEach((result) => {
+      if (result.status === "fulfilled") {
+        nextStatus[result.value.notebookId] = result.value;
+      }
+    });
+    setKnowledgeStatusByNotebookId(nextStatus);
+    return remoteNotebooks;
+  }
+
   async function loadModelConfig() {
     setIsLoadingModelConfig(true);
     setModelConfigError(null);
@@ -286,27 +303,14 @@ export default function ProfilePage() {
     }
   }
 
-  async function handleModelChange(modelId: string) {
-    if (!modelConfig || modelId === modelConfig.current_model) {
-      return;
-    }
-
-    setIsSwitchingModel(true);
-    try {
-      const nextConfig = await updateModelConfig(modelId);
-      setModelConfig(nextConfig);
-      persistStoredModelConfig(nextConfig);
-      setModelConfigError(null);
-      showFeedback("success", `已切换到模型：${nextConfig.current_model}`);
-    } catch (error) {
-      console.error("模型切换失败", error);
-      showFeedback(
-        "error",
-        error instanceof Error ? error.message : "模型切换失败，请稍后重试。"
-      );
-    } finally {
-      setIsSwitchingModel(false);
-    }
+  async function handleNotebookKnowledgeChanged(notebook: Notebook) {
+    await refreshNotebooksAndStatuses();
+    setEditingNotebook(null);
+    setShowNotebookManager(true);
+    showFeedback(
+      "success",
+      `${notebook.name} 的个人资料已提交。Java knowledge-service 已接收资料，后台会继续进入向量重建流程。`
+    );
   }
 
   async function handleModelHealthCheck() {
@@ -314,7 +318,7 @@ export default function ProfilePage() {
     setModelHealthMessage(null);
 
     try {
-      const result = await fetchModelHealth();
+      const result = await fetchModelHealth(modelConfig?.current_model);
       const modelLabel =
         modelConfig?.available_models.find((item) => item.id === result.chat_model)?.label ??
         result.chat_model;
@@ -685,23 +689,111 @@ export default function ProfilePage() {
           <div className="group my-[-4px] flex flex-col">
             <button
               type="button"
-              onClick={() =>
-                showFeedback("info", "我的笔记本管理入口暂未开放；当前请在问答页顶部选择知识库。")
-              }
+              onClick={() => setShowNotebookManager((current) => !current)}
               className="flex items-center justify-between bg-neo-secondary p-4 text-left transition-colors hover:bg-neo-accent"
             >
               <div className="flex items-center gap-3">
                 <div className="flex h-10 w-10 items-center justify-center border-[3px] border-neo-ink bg-white shadow-[2px_2px_0px_0px_#1e293b]">
                   <NotebookPen size={20} strokeWidth={2.5} />
                 </div>
-                <span className="font-bold text-base">我的笔记本</span>
+                <div>
+                  <span className="block font-bold text-base">我的笔记本</span>
+                  <span className="mt-1 block text-xs font-bold text-neo-ink/60">
+                    {notebookCount} 个知识库 · {totalSources} 条来源
+                  </span>
+                </div>
               </div>
               <ChevronRight
                 size={24}
                 strokeWidth={2.5}
-                className="transition-transform duration-200 group-hover:translate-x-1"
+                className={`transition-transform duration-200 ${
+                  showNotebookManager ? "rotate-90" : "group-hover:translate-x-1"
+                }`}
               />
             </button>
+            {showNotebookManager && (
+              <div className="animate-in slide-in-from-top-2 bg-neo-secondary p-4 pt-0 duration-200">
+                {notebooks.length === 0 ? (
+                  <div className="neo-card bg-white p-4 text-center">
+                    <BookOpen
+                      className="mx-auto"
+                      size={24}
+                      strokeWidth={2.8}
+                    />
+                    <p className="mt-3 text-sm font-bold">
+                      暂时没有可用知识库。请稍后刷新，或先回到问答页使用默认知识库。
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {notebooks.map((notebook) => {
+                      const status = knowledgeStatusByNotebookId[notebook.id];
+                      const docCount = getNotebookDocCount(notebook);
+                      const personalCount =
+                        status?.personal_doc_count ??
+                        (status?.personal_pdf_count ?? 0) +
+                          (status?.personal_url_count ?? 0);
+                      const readyText = status
+                        ? status.retrieval_ready || status.embedding_ready
+                          ? "可检索"
+                          : "待向量重建"
+                        : "状态加载中";
+
+                      return (
+                        <div key={notebook.id} className="neo-card bg-white p-4">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span className="text-xl">{notebook.icon}</span>
+                                <h3 className="truncate text-base font-black">
+                                  {notebook.name}
+                                </h3>
+                              </div>
+                              <p className="mt-2 text-xs font-bold leading-relaxed text-neo-ink/65">
+                                {notebook.description || "暂无描述"}
+                              </p>
+                            </div>
+                            <span className="neo-badge bg-neo-bg">{readyText}</span>
+                          </div>
+
+                          <div className="mt-3 grid grid-cols-3 gap-2">
+                            <div className="border-[3px] border-neo-ink bg-neo-bg p-2 text-center shadow-neo-sm">
+                              <p className="text-lg font-black">{docCount}</p>
+                              <p className="neo-label">来源</p>
+                            </div>
+                            <div className="border-[3px] border-neo-ink bg-neo-muted p-2 text-center shadow-neo-sm">
+                              <p className="text-lg font-black">{personalCount}</p>
+                              <p className="neo-label">我的资料</p>
+                            </div>
+                            <div className="border-[3px] border-neo-ink bg-neo-accent p-2 text-center shadow-neo-sm">
+                              <p className="text-lg font-black">
+                                {Math.round((status?.coverage_score ?? 0) * 100)}%
+                              </p>
+                              <p className="neo-label">覆盖</p>
+                            </div>
+                          </div>
+
+                          {status?.suggested_actions?.length ? (
+                            <p className="mt-3 text-xs font-bold leading-relaxed text-neo-ink/70">
+                              {status.suggested_actions[0]}
+                            </p>
+                          ) : null}
+
+                          <button
+                            type="button"
+                            onClick={() => setEditingNotebook(notebook)}
+                            className="neo-button mt-3 w-full justify-center px-3 py-2 text-xs"
+                          >
+                            <NotebookPen size={14} strokeWidth={2.8} />
+                            追加 PDF / URL 到我的资料
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="group my-[-4px] flex flex-col border-y-4 border-dashed border-neo-ink">
@@ -1040,10 +1132,10 @@ export default function ProfilePage() {
                   config={modelConfig}
                   isLoading={isLoadingModelConfig}
                   error={modelConfigError}
-                  isUpdating={isSwitchingModel}
+                  isReadOnly
+                  readOnlyMessage="模型切换由管理员后台维护；这里仅展示当前主模型与连接测试，避免普通用户入口触发高危配置写操作。"
                   healthStatus={modelHealthStatus}
                   healthMessage={modelHealthMessage}
-                  onChange={handleModelChange}
                   onRetry={() => {
                     void loadModelConfig();
                   }}
@@ -1212,6 +1304,14 @@ export default function ProfilePage() {
             </div>
           </div>
         </div>
+      )}
+
+      {editingNotebook && (
+        <EditNotebookModal
+          notebook={editingNotebook}
+          onClose={() => setEditingNotebook(null)}
+          onSuccess={handleNotebookKnowledgeChanged}
+        />
       )}
     </div>
   );

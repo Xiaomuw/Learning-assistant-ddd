@@ -1,0 +1,231 @@
+services:
+  frontend:
+    build:
+      args:
+        INTERNAL_API_BASE: http://gateway-service:8100/api
+        NEXT_PUBLIC_API_BASE: /api
+    environment:
+      - INTERNAL_API_BASE=http://gateway-service:8100/api
+      - NEXT_PUBLIC_API_BASE=/api
+      - NEXT_TELEMETRY_DISABLED=1
+    depends_on: !override
+      gateway-service:
+        condition: service_started
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: learning-rabbitmq
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  identity-service:
+    build:
+      context: ./java-services
+      dockerfile: identity-service/Dockerfile
+    container_name: learning-identity-service
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8101:8101"
+    environment:
+      IDENTITY_DATABASE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-learning_assistant}
+      POSTGRES_USER: ${POSTGRES_USER:-learning_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-learning_password}
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${JAVA_SERVICE_DB_POOL_MAX:-3}
+      SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: ${JAVA_SERVICE_DB_POOL_MIN_IDLE:-1}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-secret-change-me}
+      JWT_ACCESS_TOKEN_MINUTES: ${JWT_ACCESS_TOKEN_MINUTES:-15}
+      JWT_REFRESH_TOKEN_DAYS: ${JWT_REFRESH_TOKEN_DAYS:-7}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
+      AUTH_DEV_REGISTER_CODE: ${AUTH_DEV_REGISTER_CODE:-123456}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  knowledge-service:
+    build:
+      context: ./java-services
+      dockerfile: knowledge-service/Dockerfile
+    container_name: learning-knowledge-service
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8102:8102"
+    environment:
+      KNOWLEDGE_DATABASE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-learning_assistant}
+      POSTGRES_USER: ${POSTGRES_USER:-learning_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-learning_password}
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${JAVA_SERVICE_DB_POOL_MAX:-3}
+      SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: ${JAVA_SERVICE_DB_POOL_MIN_IDLE:-1}
+      AI_WORKER_SERVICE_URL: http://ai-worker:8201
+      AI_WORKER_VECTOR_SEARCH_TIMEOUT_MS: ${AI_WORKER_VECTOR_SEARCH_TIMEOUT_MS:-1200}
+      KNOWLEDGE_RETRIEVAL_LOCAL_TEXT_FALLBACK_ENABLED: ${KNOWLEDGE_RETRIEVAL_LOCAL_TEXT_FALLBACK_ENABLED:-false}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  gateway-service:
+    build:
+      context: ./java-services
+      dockerfile: gateway-service/Dockerfile
+    container_name: learning-gateway-service
+    restart: unless-stopped
+    ports:
+      - "8100:8100"
+    environment:
+      IDENTITY_SERVICE_URL: http://identity-service:8101
+      KNOWLEDGE_SERVICE_URL: http://knowledge-service:8102
+      CONVERSATION_SERVICE_URL: http://conversation-service:8103
+      PRACTICE_SERVICE_URL: http://practice-service:8104
+      MASTERY_SERVICE_URL: http://mastery-service:8105
+      SETTINGS_SERVICE_URL: http://settings-service:8106
+    depends_on:
+      identity-service:
+        condition: service_started
+      knowledge-service:
+        condition: service_started
+      conversation-service:
+        condition: service_started
+      practice-service:
+        condition: service_started
+      mastery-service:
+        condition: service_started
+      settings-service:
+        condition: service_started
+
+  conversation-service:
+    build:
+      context: ./java-services
+      dockerfile: conversation-service/Dockerfile
+    container_name: learning-conversation-service
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8103:8103"
+    environment:
+      CONVERSATION_DATABASE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-learning_assistant}
+      POSTGRES_USER: ${POSTGRES_USER:-learning_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-learning_password}
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${JAVA_SERVICE_DB_POOL_MAX:-3}
+      SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: ${JAVA_SERVICE_DB_POOL_MIN_IDLE:-1}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      KNOWLEDGE_SERVICE_URL: http://knowledge-service:8102
+      SETTINGS_SERVICE_URL: http://settings-service:8106
+      MASTERY_SERVICE_URL: http://mastery-service:8105
+      PRACTICE_SERVICE_URL: http://practice-service:8104
+      LOCKED_CHAT_MODEL: ${LOCKED_CHAT_MODEL:-deepseek-v4-pro}
+      CHAT_SYNC_INLINE_BUDGET_SECONDS: ${CHAT_SYNC_INLINE_BUDGET_SECONDS:-5}
+      CHAT_SYNC_POLL_RETRY_AFTER_MS: ${CHAT_SYNC_POLL_RETRY_AFTER_MS:-2000}
+      CHAT_SYNC_JOB_TTL_SECONDS: ${CHAT_SYNC_JOB_TTL_SECONDS:-3600}
+      CHAT_AI_TASK_DEADLINE_SECONDS: ${CHAT_AI_TASK_DEADLINE_SECONDS:-120}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  practice-service:
+    build:
+      context: ./java-services
+      dockerfile: practice-service/Dockerfile
+    container_name: learning-practice-service
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8104:8104"
+    environment:
+      PRACTICE_DATABASE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-learning_assistant}
+      POSTGRES_USER: ${POSTGRES_USER:-learning_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-learning_password}
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${JAVA_SERVICE_DB_POOL_MAX:-3}
+      SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: ${JAVA_SERVICE_DB_POOL_MIN_IDLE:-1}
+      MASTERY_SERVICE_URL: http://mastery-service:8105
+      CONVERSATION_SERVICE_URL: http://conversation-service:8103
+    depends_on:
+      postgres:
+        condition: service_healthy
+      conversation-service:
+        condition: service_started
+
+  mastery-service:
+    build:
+      context: ./java-services
+      dockerfile: mastery-service/Dockerfile
+    container_name: learning-mastery-service
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8105:8105"
+    environment:
+      MASTERY_DATABASE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-learning_assistant}
+      POSTGRES_USER: ${POSTGRES_USER:-learning_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-learning_password}
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${JAVA_SERVICE_DB_POOL_MAX:-3}
+      SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: ${JAVA_SERVICE_DB_POOL_MIN_IDLE:-1}
+      CONVERSATION_SERVICE_URL: http://conversation-service:8103
+      MASTERY_EVALUATION_TRIGGER_BATCH_SIZE: ${MASTERY_EVALUATION_TRIGGER_BATCH_SIZE:-50}
+      MASTERY_EVALUATION_MAX_EVENTS_PER_BATCH: ${MASTERY_EVALUATION_MAX_EVENTS_PER_BATCH:-50}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      conversation-service:
+        condition: service_started
+
+  settings-service:
+    build:
+      context: ./java-services
+      dockerfile: settings-service/Dockerfile
+    container_name: learning-settings-service
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8106:8106"
+    environment:
+      SETTINGS_DATABASE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-learning_assistant}
+      POSTGRES_USER: ${POSTGRES_USER:-learning_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-learning_password}
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${JAVA_SERVICE_DB_POOL_MAX:-3}
+      SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: ${JAVA_SERVICE_DB_POOL_MIN_IDLE:-1}
+      LOCKED_CHAT_MODEL: ${LOCKED_CHAT_MODEL:-deepseek-v4-pro}
+      FALLBACK_CHAT_MODEL: ${FALLBACK_CHAT_MODEL:-deepseek-v4-flash}
+      MODEL_SWITCHING_ENABLED: ${MODEL_SWITCHING_ENABLED:-false}
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-google}
+      GOOGLE_EMBEDDING_MODEL: ${GOOGLE_EMBEDDING_MODEL:-models/gemini-embedding-2}
+      OPENAI_EMBEDDING_MODEL: ${OPENAI_EMBEDDING_MODEL:-text-embedding-3-small}
+      LOCAL_EMBEDDING_MODEL: ${LOCAL_EMBEDDING_MODEL:-local-deterministic-embedding}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  ai-worker:
+    build:
+      context: .
+      dockerfile: ai-worker/Dockerfile
+    container_name: learning-ai-worker
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8201:8201"
+    env_file:
+      - path: ./backend/.env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-learning_user}:${POSTGRES_PASSWORD:-learning_password}@postgres:5432/${POSTGRES_DB:-learning_assistant}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASSWORD:-guest}@rabbitmq:5672/%2F
+      AI_WORKER_INTERNAL_HTTP_PORT: 8201
+      KNOWLEDGE_SERVICE_URL: http://knowledge-service:8102
+      KNOWLEDGE_EMBEDDING_REBUILD_ENABLED: ${KNOWLEDGE_EMBEDDING_REBUILD_ENABLED:-true}
+      KNOWLEDGE_EMBEDDING_REBUILD_INTERVAL_SECONDS: ${KNOWLEDGE_EMBEDDING_REBUILD_INTERVAL_SECONDS:-30}
+      KNOWLEDGE_EMBEDDING_REBUILD_LIMIT: ${KNOWLEDGE_EMBEDDING_REBUILD_LIMIT:-100}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      knowledge-service:
+        condition: service_started

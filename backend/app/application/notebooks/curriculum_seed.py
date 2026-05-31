@@ -5,8 +5,49 @@ import re
 from pathlib import Path
 from typing import Any
 
+from app.application.notebooks.builtin_seed import BUILTIN_NOTEBOOK_SEED
+
 BACKEND_ROOT = Path(__file__).resolve().parents[3]
 CURRICULUM_DIR = BACKEND_ROOT / "storage" / "data" / "curriculum"
+
+_BUILTIN_CURRICULUM_SUBJECTS: dict[str, tuple[str, ...]] = {
+    "408": (
+        "data-structure",
+        "computer-network",
+        "computer-organization",
+        "operating-system",
+    ),
+    "math": (
+        "math",
+        "linear-algebra",
+        "probability",
+    ),
+}
+
+_SUBJECT_NAMES = {
+    "data-structure": "数据结构",
+    "computer-network": "计算机网络",
+    "computer-organization": "计算机组成原理",
+    "operating-system": "操作系统",
+    "math": "高等数学",
+    "linear-algebra": "线性代数",
+    "probability": "概率论与数理统计",
+}
+
+_PACKAGE_TITLES = {
+    "408": "408 计算机基础考研课程包",
+    "math": "考研数学基础课程包",
+}
+
+_PACKAGE_SOURCES = {
+    "408": "原创-408常考题型",
+    "math": "原创-考研数学常考题型",
+}
+
+_PACKAGE_SCOPES = {
+    "408": ["408", "计算机考研", "基础题型"],
+    "math": ["考研数学", "基础题型"],
+}
 
 
 def _normalize_package_id(package_id: str) -> str:
@@ -14,16 +55,74 @@ def _normalize_package_id(package_id: str) -> str:
 
 
 def list_curriculum_package_ids() -> list[str]:
+    package_ids = set(_BUILTIN_CURRICULUM_SUBJECTS)
     if not CURRICULUM_DIR.exists():
-        return []
-    return sorted(path.stem for path in CURRICULUM_DIR.glob("*.json"))
+        return sorted(package_ids)
+    package_ids.update(path.stem for path in CURRICULUM_DIR.glob("*.json"))
+    return sorted(package_ids)
+
+
+def _build_builtin_curriculum_package(package_id: str) -> dict[str, Any] | None:
+    subject_ids = _BUILTIN_CURRICULUM_SUBJECTS.get(package_id)
+    if not subject_ids:
+        return None
+
+    subjects: list[dict[str, Any]] = []
+    for subject_id in subject_ids:
+        chapters = []
+        for chapter in BUILTIN_NOTEBOOK_SEED.get(subject_id, []):
+            knowledge_point = chapter.knowledge_point
+            chapters.append(
+                {
+                    "chapter_key": chapter.chapter_key,
+                    "chapter_title": chapter.title,
+                    "branches": [
+                        {
+                            "branch_key": chapter.chapter_key,
+                            "branch_title": chapter.title,
+                            "knowledge_point": knowledge_point,
+                            "core_explanation": chapter.content,
+                            "exam_patterns": [
+                                f"围绕 {knowledge_point} 判断题目条件和适用场景。",
+                                f"结合“{chapter.title}”分析步骤、复杂度或边界条件。",
+                            ],
+                            "pitfalls": [
+                                f"只背 {knowledge_point} 的结论，忽略题目给出的前提。",
+                                "把相近概念混用，遗漏边界条件、单位或约束变化。",
+                            ],
+                            "mastery_checks": [
+                                f"能用自己的话解释 {knowledge_point} 的核心条件。",
+                                f"能完成一道围绕 {knowledge_point} 的基础选择题并说明排除理由。",
+                            ],
+                        }
+                    ],
+                }
+            )
+        subjects.append(
+            {
+                "subject_id": subject_id,
+                "subject_name": _SUBJECT_NAMES.get(subject_id, subject_id),
+                "chapters": chapters,
+            }
+        )
+
+    return {
+        "id": package_id,
+        "title": _PACKAGE_TITLES.get(package_id, package_id),
+        "default_source_name": _PACKAGE_SOURCES.get(package_id, f"原创-{package_id}常考题型"),
+        "exam_scopes": _PACKAGE_SCOPES.get(package_id, [package_id]),
+        "subjects": subjects,
+    }
 
 
 def load_curriculum_package(package_id: str) -> dict[str, Any]:
     normalized_id = _normalize_package_id(package_id)
     path = CURRICULUM_DIR / f"{normalized_id}.json"
     if not path.exists():
-        raise ValueError(f"未知 curriculum 包: {package_id}")
+        payload = _build_builtin_curriculum_package(normalized_id)
+        if payload is None:
+            raise ValueError(f"未知 curriculum 包: {package_id}")
+        return payload
     payload = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(payload, dict) or not payload.get("subjects"):
         raise ValueError(f"curriculum 包格式不正确: {path}")

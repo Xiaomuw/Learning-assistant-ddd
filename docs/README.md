@@ -57,12 +57,15 @@
 make check-project
 ```
 
+`make check-project` 的第一步 `check-backend-env` 会先读取 `backend/.env`，再为缺失的启动级必需项使用本地校验默认值，因此干净本地 shell 也能跑完整项目门禁。需要指向特定数据库或密钥时，可用 `DATABASE_URL` / `JWT_SECRET_KEY` 或 `BACKEND_CHECK_DATABASE_URL` / `BACKEND_CHECK_JWT_SECRET_KEY` 覆盖；已有 `.env` 中的无效值仍会被严格拦截。
+
 如需分阶段排查，可以拆开运行：
 
 ```bash
 make test-backend
 TEST_DATABASE_URL=postgresql+psycopg://user:pass@127.0.0.1:5432/test_db make test-backend-postgres
 make test-graphs
+make check-refactor
 make eval-graphs
 make smoke-backend
 make check-frontend

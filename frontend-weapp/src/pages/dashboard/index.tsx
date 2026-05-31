@@ -185,6 +185,7 @@ export default function DashboardPage() {
     setLoading(true);
     setError("");
     const errors: string[] = [];
+    const notebookId = getStoredNotebookId();
     try {
       const memoryPayload = await fetchUserMemory(userId);
       setMemory(memoryPayload || EMPTY_MEMORY);
@@ -195,7 +196,7 @@ export default function DashboardPage() {
     }
 
     try {
-      const masteryPayload = await fetchKnowledgeMastery(userId, getStoredNotebookId());
+      const masteryPayload = await fetchKnowledgeMastery(userId, notebookId);
       setMastery(Array.isArray(masteryPayload.items) ? masteryPayload.items : []);
     } catch (err: any) {
       errors.push(err?.message || "掌握度记录加载失败");
@@ -203,7 +204,7 @@ export default function DashboardPage() {
     }
 
     try {
-      const centerPayload = await fetchLearningCenter(userId);
+      const centerPayload = await fetchLearningCenter(userId, notebookId);
       setLearningCenter(centerPayload || null);
     } catch (err: any) {
       errors.push(err?.message || "学习中心加载失败");
@@ -217,7 +218,7 @@ export default function DashboardPage() {
   function startConceptPractice(concept: ConceptWithPath, reason?: string) {
     setStoredNotebookId(concept.subject_id);
     setLearningCenterTarget({
-      subjectId: concept.subject_id,
+      notebookId: concept.subject_id,
       subjectName: concept.subjectName,
       chapterId: concept.chapter_id || "",
       chapterName: concept.chapterName,
@@ -238,7 +239,7 @@ export default function DashboardPage() {
   ) {
     setStoredNotebookId(concept.subject_id || subject.subject_id);
     setLearningCenterTarget({
-      subjectId: concept.subject_id || subject.subject_id,
+      notebookId: concept.subject_id || subject.subject_id,
       subjectName: subject.subject_name,
       chapterId: concept.chapter_id || chapter.chapter_id || "",
       chapterName: chapter.chapter_name,

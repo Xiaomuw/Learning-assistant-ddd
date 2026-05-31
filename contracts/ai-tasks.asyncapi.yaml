@@ -1,0 +1,253 @@
+asyncapi: 3.0.0
+info:
+  title: Learning Assistant AI Task Bus
+  version: 0.1.0
+  description: RabbitMQ contract between Java services and the Python AI worker.
+defaultContentType: application/json
+servers:
+  rabbitmq:
+    host: ${RABBITMQ_HOST:-localhost}:${RABBITMQ_PORT:-5672}
+    protocol: amqp
+channels:
+  qaRequest:
+    address: learning.ai/qa.request
+    messages:
+      AiTaskCommand:
+        $ref: "#/components/messages/AiTaskCommand"
+  practiceGenerateRequest:
+    address: learning.ai/practice.generate.request
+    messages:
+      AiTaskCommand:
+        $ref: "#/components/messages/AiTaskCommand"
+  masteryEvaluateRequest:
+    address: learning.ai/mastery.evaluate.request
+    messages:
+      AiTaskCommand:
+        $ref: "#/components/messages/AiTaskCommand"
+  qaResult:
+    address: learning.ai/qa.result
+    messages:
+      AiTaskResult:
+        $ref: "#/components/messages/AiTaskResult"
+  practiceGenerateResult:
+    address: learning.ai/practice.generate.result
+    messages:
+      AiTaskResult:
+        $ref: "#/components/messages/AiTaskResult"
+  masteryEvaluateResult:
+    address: learning.ai/mastery.evaluate.result
+    messages:
+      AiTaskResult:
+        $ref: "#/components/messages/AiTaskResult"
+operations:
+  publishQaRequest:
+    action: send
+    channel:
+      $ref: "#/channels/qaRequest"
+  publishPracticeGenerateRequest:
+    action: send
+    channel:
+      $ref: "#/channels/practiceGenerateRequest"
+  publishMasteryEvaluateRequest:
+    action: send
+    channel:
+      $ref: "#/channels/masteryEvaluateRequest"
+  consumeQaResult:
+    action: receive
+    channel:
+      $ref: "#/channels/qaResult"
+  consumePracticeGenerateResult:
+    action: receive
+    channel:
+      $ref: "#/channels/practiceGenerateResult"
+  consumeMasteryEvaluateResult:
+    action: receive
+    channel:
+      $ref: "#/channels/masteryEvaluateResult"
+components:
+  messages:
+    AiTaskCommand:
+      name: AiTaskCommand
+      payload:
+        $ref: "#/components/schemas/AiTaskCommand"
+    AiTaskResult:
+      name: AiTaskResult
+      payload:
+        $ref: "#/components/schemas/AiTaskResult"
+  schemas:
+    AiTaskCommand:
+      type: object
+      required:
+        - task_id
+        - request_id
+        - user_id
+        - session_id
+        - notebook_id
+        - task_type
+        - source_policy
+        - allow_web
+        - question
+        - payload
+        - deadline_ms
+        - trace_context
+      properties:
+        task_id:
+          type: string
+          minLength: 1
+        request_id:
+          type: string
+          minLength: 1
+        client_request_id:
+          type: string
+          nullable: true
+        user_id:
+          type: string
+          minLength: 1
+        session_id:
+          type: string
+          minLength: 1
+        notebook_id:
+          type: string
+          minLength: 1
+        task_type:
+          type: string
+          enum: [qa, practice_generation, mastery_evaluation]
+        source_policy:
+          type: string
+          enum: [notebook_only, notebook_plus_external, open_tools]
+        allow_web:
+          type: boolean
+        question:
+          type: string
+          minLength: 1
+        chat_model:
+          type: string
+          description: Active chat model selected by settings-service for this AI task.
+          nullable: true
+        payload:
+          type: object
+          additionalProperties: true
+        deadline_ms:
+          type: integer
+          minimum: 1000
+        trace_context:
+          type: object
+          additionalProperties: true
+    AiQuizOption:
+      type: object
+      additionalProperties: true
+      required:
+        - key
+        - text
+      properties:
+        key:
+          type: string
+          enum: [A, B, C, D]
+        text:
+          type: string
+    AiQuizItem:
+      type: object
+      additionalProperties: true
+      required:
+        - question
+        - options
+        - correct_option
+      properties:
+        difficulty:
+          type: string
+        question:
+          type: string
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/AiQuizOption"
+        correct_option:
+          type: string
+          enum: [A, B, C, D]
+        explanation:
+          type: string
+        option_rationales:
+          type: object
+          additionalProperties:
+            type: string
+        knowledge_point:
+          type: string
+        source_type:
+          type: string
+        source_name:
+          type: string
+        source_year:
+          type: integer
+          nullable: true
+        question_id:
+          type: string
+        hint:
+          type: string
+        subject_id:
+          type: string
+        notebook_id:
+          type: string
+        chapter_id:
+          type: string
+        topic_id:
+          type: string
+        concept_id:
+          type: string
+        concept_name:
+          type: string
+        concept_mapping_status:
+          type: string
+        source_session_id:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+    AiTaskResult:
+      type: object
+      required:
+        - task_id
+        - status
+        - final_response
+        - quiz_items
+        - learning_events
+        - tool_invocation_trace
+        - evidence_refs
+        - external_evidence_judgement
+        - metrics
+      properties:
+        task_id:
+          type: string
+          minLength: 1
+        status:
+          type: string
+          enum: [completed, failed]
+        final_response:
+          type: object
+          additionalProperties: true
+        quiz_items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AiQuizItem"
+        learning_events:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        tool_invocation_trace:
+          type: object
+          additionalProperties: true
+        evidence_refs:
+          type: array
+          items:
+            type: string
+        external_evidence_judgement:
+          type: object
+          additionalProperties: true
+        error:
+          type: object
+          nullable: true
+          additionalProperties: true
+        metrics:
+          type: object
+          additionalProperties: true

@@ -18,6 +18,8 @@ os.environ.setdefault(
 )
 
 from app.services.rag.retriever import DEFAULT_RELEVANCE_THRESHOLD, diagnose_retrieval
+from app.services.rag.embeddings import describe_embedding_model_readiness
+from app.services.rag.embedding_profile import get_embedding_profile
 from app.services.rag.vector_store import (
     _build_coverage_fields,
     _build_vector_id,
@@ -215,6 +217,27 @@ class RetrievalVectorContractTest(unittest.TestCase):
                         }
                     ]
                 )
+
+    def test_local_embedding_provider_reports_ready_profile_without_api_key(self) -> None:
+        with patch.dict(
+            os.environ,
+            {
+                "EMBEDDING_PROVIDER": "local",
+                "LOCAL_EMBEDDING_MODEL": "local-smoke-embedding",
+                "LOCAL_EMBEDDING_DIMENSION": "16",
+            },
+            clear=True,
+        ):
+            readiness = describe_embedding_model_readiness()
+            profile = get_embedding_profile()
+
+        self.assertTrue(readiness["embedding_model_ready"])
+        self.assertEqual(readiness["embedding_model_error"], "")
+        self.assertEqual(readiness["embedding_provider"], "Local")
+        self.assertEqual(readiness["embedding_model"], "local-smoke-embedding")
+        self.assertEqual(profile.provider, "Local")
+        self.assertEqual(profile.model_id, "local-smoke-embedding")
+        self.assertEqual(profile.dimension, 16)
 
     def test_upsert_documents_writes_to_target_collection_and_normalizes_subject_metadata(self) -> None:
         class _FakeEmbeddings:

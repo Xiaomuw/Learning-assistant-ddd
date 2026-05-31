@@ -1,0 +1,38 @@
+server:
+  port: ${IDENTITY_SERVICE_PORT:8101}
+
+spring:
+  application:
+    name: identity-service
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+  datasource:
+    url: ${IDENTITY_DATABASE_URL:jdbc:postgresql://localhost:5433/learning_assistant}
+    username: ${POSTGRES_USER:learning_user}
+    password: ${POSTGRES_PASSWORD:learning_password}
+  flyway:
+    enabled: true
+    default-schema: identity
+    create-schemas: true
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_schema: identity
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+learning:
+  auth:
+    jwt-secret: ${JWT_SECRET_KEY:dev-secret-change-me}
+    access-token-minutes: ${JWT_ACCESS_TOKEN_MINUTES:15}
+    refresh-token-days: ${JWT_REFRESH_TOKEN_DAYS:7}
+    register-code-ttl-seconds: ${AUTH_REGISTER_CODE_TTL_SECONDS:600}
+    register-code-cooldown-seconds: ${AUTH_REGISTER_CODE_COOLDOWN_SECONDS:60}
+    cookie-secure: ${AUTH_COOKIE_SECURE:false}
+    dev-register-code: ${AUTH_DEV_REGISTER_CODE:123456}

@@ -21,13 +21,16 @@ from app.infrastructure.db.repositories.auth import (  # noqa: F401
     touch_refresh_token_last_used_record,
     touch_user_last_login,
     update_user_password_hash,
+    update_user_status_record,
 )
 from app.infrastructure.db.repositories.bootstrap import init_database  # noqa: F401
 from app.infrastructure.db.repositories.chat_jobs import (  # noqa: F401
     create_chat_async_job,
     get_chat_async_job,
+    get_chat_async_job_by_id,
     mark_chat_async_job_completed,
     mark_chat_async_job_failed,
+    mark_chat_async_job_pending_for_retry,
 )
 from app.infrastructure.db.repositories.practice import (  # noqa: F401
     create_practice_attempt_record,
@@ -36,6 +39,7 @@ from app.infrastructure.db.repositories.practice import (  # noqa: F401
     upsert_question_bank_item_records,
 )
 from app.infrastructure.db.repositories.practice_questions import (  # noqa: F401
+    delete_practice_question,
     get_practice_question,
     import_practice_questions,
     load_practice_question_json,

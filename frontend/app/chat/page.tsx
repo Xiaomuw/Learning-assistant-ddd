@@ -22,6 +22,7 @@ import {
   normalizeMemoryPayload,
   sendChatSSE,
   stripMarkdownArtifacts,
+  toApiBoolean,
   uploadPDFToNotebook,
   type Memory,
   type Message,
@@ -59,6 +60,7 @@ import {
   setLearningStoreUser,
   type ChatSession,
 } from "@/lib/learning-store";
+import { SOURCE_POLICIES } from "../../../contracts/generated/typescript/runtime";
 
 const EMPTY_MEMORY: Memory = {
   weak_points: [],
@@ -381,7 +383,7 @@ function normalizeToolCalls(rawToolCalls: unknown): MessageProcessToolCall[] {
       accumulator.push({
         name,
         label: TOOL_LABELS[name] ?? (name || "未知工具"),
-        success: Boolean(payload.success),
+        success: toApiBoolean(payload.success),
         argsSummary: summarizeToolArgs(name, payload.args),
         error,
         docCount,
@@ -506,8 +508,8 @@ function buildGuardStageDetail(data: Record<string, unknown>) {
     data.guard && typeof data.guard === "object" && !Array.isArray(data.guard)
       ? (data.guard as Record<string, unknown>)
       : {};
-  const allowTools = Boolean(data.allow_tools ?? guard.allow_tools);
-  const allowSearch = Boolean(data.allow_search ?? guard.allow_search);
+  const allowTools = toApiBoolean(data.allow_tools ?? guard.allow_tools);
+  const allowSearch = toApiBoolean(data.allow_search ?? guard.allow_search);
   const reason = typeof guard.reason === "string" ? guard.reason : "";
   const route = typeof data.route === "string" ? data.route : "";
   const routeLabel = ROUTE_LABELS[route] ?? route;
@@ -553,9 +555,9 @@ function buildTeachingStageDetail(data: Record<string, unknown>) {
 
 function buildRetrievalStageDetail(data: Record<string, unknown>) {
   const docCount = Number(data.raw_doc_count ?? data.doc_count ?? 0);
-  const isRewritten = Boolean(data.is_rewritten);
-  const webSearchUsed = Boolean(data.web_search_used);
-  const webSearchAttempted = Boolean(data.web_search_attempted);
+  const isRewritten = toApiBoolean(data.is_rewritten);
+  const webSearchUsed = toApiBoolean(data.web_search_used);
+  const webSearchAttempted = toApiBoolean(data.web_search_attempted);
   const webSearchError =
     typeof data.web_search_error === "string" ? data.web_search_error : "";
   const diagnosis =
@@ -612,8 +614,8 @@ function buildContextAuditStageDetail(data: Record<string, unknown>) {
 
 function buildWebSearchStageDetail(data: Record<string, unknown>) {
   const docCount = Number(data.doc_count ?? 0);
-  const webSearchUsed = Boolean(data.web_search_used);
-  const webSearchAttempted = Boolean(data.web_search_attempted);
+  const webSearchUsed = toApiBoolean(data.web_search_used);
+  const webSearchAttempted = toApiBoolean(data.web_search_attempted);
   const webSearchError =
     typeof data.web_search_error === "string" ? data.web_search_error : "";
 
@@ -645,7 +647,7 @@ function buildExecutionInfo(data: Record<string, unknown>): MessageProcessExecut
 
   return {
     mode: EXECUTION_MODE_LABELS[executionMode] ?? (executionMode || "未知模式"),
-    degraded: Boolean(data.degraded),
+    degraded: toApiBoolean(data.degraded),
     modelId: profile && typeof profile.model_id === "string" ? profile.model_id : "",
     modelFamily: profile && typeof profile.family === "string" ? profile.family : "",
     modelProvider: profile && typeof profile.provider === "string" ? profile.provider : "",
@@ -653,7 +655,7 @@ function buildExecutionInfo(data: Record<string, unknown>): MessageProcessExecut
       typeof data.primary_model_id === "string" ? data.primary_model_id : undefined,
     fallbackModelId:
       typeof data.fallback_model_id === "string" ? data.fallback_model_id : undefined,
-    fallbackUsed: Boolean(data.fallback_used),
+    fallbackUsed: toApiBoolean(data.fallback_used),
     fallbackReason:
       typeof data.fallback_reason === "string" ? data.fallback_reason : undefined,
     modelAttempts: Array.isArray(data.model_attempts)
@@ -798,12 +800,17 @@ function normalizeQualityFailureSummary(summary: string) {
   return summary;
 }
 
+function chatSourcePolicyForRequest(allowWeb: boolean) {
+  return allowWeb ? SOURCE_POLICIES.OPEN_TOOLS : SOURCE_POLICIES.NOTEBOOK_ONLY;
+}
+
 export default function ChatPage() {
   const { user, isLoading } = useAuth();
   const [messages, setMessages] = useState<Message[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [thinkingModeEnabled, setThinkingModeEnabled] = useState(false);
+  const [webSearchEnabled, setWebSearchEnabled] = useState(false);
   const [, setMemory] = useState<Memory>(EMPTY_MEMORY);
   const [notebooks, setNotebooks] = useState<Notebook[]>([]);
   const [selectedNotebookId, setSelectedNotebookId] = useState(DEFAULT_NOTEBOOK_ID);
@@ -1171,6 +1178,8 @@ export default function ChatPage() {
 
     const sessionId = currentSessionId || crypto.randomUUID();
     const thinkingModeForRequest = thinkingModeEnabled;
+    const allowWebForRequest = webSearchEnabled;
+    const sourcePolicyForRequest = chatSourcePolicyForRequest(allowWebForRequest);
     const userMessage: Message = {
       role: "user",
       content: question,
@@ -1182,7 +1191,9 @@ export default function ChatPage() {
       content: "",
       timestamp: Date.now() + 1,
       process: createInitialProcess(
-        thinkingModeForRequest
+        allowWebForRequest
+          ? "联网搜索已开启，正在准备处理。"
+          : thinkingModeForRequest
           ? "思考模式已启用，正在准备处理。"
           : "已连接学习引擎，正在准备处理。"
       ),
@@ -1259,7 +1270,7 @@ export default function ChatPage() {
                   {
                     key: "web_search",
                     label: "网络搜索",
-                    status: Boolean(data.web_search_used) ? "completed" : "completed",
+                    status: "completed",
                     detail: buildWebSearchStageDetail(data),
                     elapsed:
                       typeof data.elapsed === "number" ? data.elapsed : undefined,
@@ -1743,7 +1754,7 @@ export default function ChatPage() {
                 topic: quizRequest?.requested_topic || quizRequest?.active_topic || quizRequest?.topic || quizItems[0]?.knowledge_point,
                 subjectId: quizRequest?.subject_id || selectedNotebookId,
                 sessionId,
-                shouldSwitchTopic: Boolean(quizRequest?.should_switch_topic),
+                shouldSwitchTopic: toApiBoolean(quizRequest?.should_switch_topic),
               });
               storedPracticeQueueCount = storedQuizList.length;
             }
@@ -1773,7 +1784,7 @@ export default function ChatPage() {
                   ? quizGenerationStatus.repair_attempt_count
                   : Number(quizGenerationStatus.repair_attempt_count || 0);
               if (repairAttemptCount > 0) {
-                const repairModelUsed = Boolean(quizGenerationStatus.repair_model_used);
+                const repairModelUsed = toApiBoolean(quizGenerationStatus.repair_model_used);
                 const repairReplacedCount = Number(
                   quizGenerationStatus.repair_replaced_count || 0
                 );
@@ -1918,6 +1929,8 @@ export default function ChatPage() {
         notebookId: selectedNotebookId,
         sessionId,
         thinkingMode: thinkingModeForRequest,
+        allowWeb: allowWebForRequest,
+        sourcePolicy: sourcePolicyForRequest,
         idleTimeoutMs: 90000,
         maxConnectRetries: 2,
         onRetry: (attempt, maxRetries) => {
@@ -2083,6 +2096,9 @@ export default function ChatPage() {
           thinkingModeEnabled={thinkingModeEnabled}
           thinkingModeDisabled={isStreaming}
           onThinkingModeChange={setThinkingModeEnabled}
+          webSearchEnabled={webSearchEnabled}
+          webSearchDisabled={isStreaming}
+          onWebSearchChange={setWebSearchEnabled}
           placeholder={`围绕「${selectedNotebook?.name ?? "选择知识库辅助参考"}」开始提问...`}
         />
       </div>

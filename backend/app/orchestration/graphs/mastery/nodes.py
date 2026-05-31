@@ -39,6 +39,20 @@ def _as_float(value: Any, default: float = 0.0) -> float:
         return default
 
 
+def _as_bool(value: Any) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return value != 0
+    if isinstance(value, str):
+        normalized = value.strip().lower()
+        if normalized in {"true", "1", "yes", "y", "on", "correct"}:
+            return True
+        if normalized in {"false", "0", "no", "n", "off", "incorrect", ""}:
+            return False
+    return bool(value)
+
+
 def _parse_datetime(value: Any) -> datetime | None:
     if not value:
         return None
@@ -79,7 +93,7 @@ def _signal_id(prefix: str, payload: dict[str, Any]) -> str:
 
 
 def _hint_count(payload: dict[str, Any]) -> int:
-    if bool(payload.get("hint_used")):
+    if _as_bool(payload.get("hint_used")):
         return max(1, int(_as_float(payload.get("hint_count"), 1)))
     return max(0, int(_as_float(payload.get("hint_count"), 0)))
 
@@ -89,9 +103,9 @@ def _attempt_score(payload: dict[str, Any]) -> float:
         score = _as_float(payload.get("score"), 0.0)
         return _bounded(score / 100 if score > 1 else score)
     if "is_correct" in payload:
-        return 1.0 if bool(payload.get("is_correct")) else 0.0
+        return 1.0 if _as_bool(payload.get("is_correct")) else 0.0
     if "correct" in payload:
-        return 1.0 if bool(payload.get("correct")) else 0.0
+        return 1.0 if _as_bool(payload.get("correct")) else 0.0
     return 0.5
 
 
@@ -101,7 +115,7 @@ def _event_score(event_type: str, payload: dict[str, Any]) -> float:
         score = _as_float(raw, 0.5)
         return _bounded(score / 100 if score > 1 else score)
     if "is_correct" in payload:
-        return 1.0 if bool(payload.get("is_correct")) else 0.0
+        return 1.0 if _as_bool(payload.get("is_correct")) else 0.0
     if event_type in {
         LearningEventType.INSUFFICIENT_EVIDENCE.value,
         LearningEventType.ANSWER_REPAIRED.value,
@@ -118,7 +132,7 @@ def _event_strength(event_type: str, payload: dict[str, Any]) -> SignalStrength 
     if event_type in STRONG_EVENT_TYPES:
         return SignalStrength.STRONG
     if event_type == LearningEventType.QUESTION_ANSWERED.value:
-        if bool(payload.get("solver_verified")) or "is_correct" in payload:
+        if _as_bool(payload.get("solver_verified")) or "is_correct" in payload:
             return SignalStrength.STRONG
         if "rubric_score" in payload or "score" in payload:
             return SignalStrength.MEDIUM
@@ -145,7 +159,7 @@ def objective_grader_node(state: MasteryEvaluationState) -> dict[str, Any]:
             strength=SignalStrength.STRONG,
             observed_score=_attempt_score(attempt),
             confidence=_bounded(_as_float(attempt.get("confidence"), 1.0)),
-            hint_used=bool(attempt.get("hint_used")),
+            hint_used=_as_bool(attempt.get("hint_used")),
             hint_count=_hint_count(attempt),
             payload=dict(attempt),
         )
@@ -169,7 +183,7 @@ def objective_grader_node(state: MasteryEvaluationState) -> dict[str, Any]:
             strength=strength,
             observed_score=_event_score(event.event_type, event.payload),
             confidence=_bounded(_as_float(event.payload.get("confidence"), 0.85)),
-            hint_used=bool(event.payload.get("hint_used")),
+            hint_used=_as_bool(event.payload.get("hint_used")),
             hint_count=_hint_count(event.payload),
             payload=dict(event.payload),
         )
@@ -199,7 +213,7 @@ def weak_signal_extractor_node(state: MasteryEvaluationState) -> dict[str, Any]:
             strength=SignalStrength.WEAK,
             observed_score=_event_score(event.event_type, event.payload),
             confidence=_bounded(_as_float(event.payload.get("confidence"), 0.55)),
-            hint_used=event.event_type == "hint_requested" or bool(event.payload.get("hint_used")),
+            hint_used=event.event_type == "hint_requested" or _as_bool(event.payload.get("hint_used")),
             hint_count=max(1, _hint_count(event.payload)) if event.event_type == "hint_requested" else _hint_count(event.payload),
             payload=dict(event.payload),
         )

@@ -21,6 +21,7 @@ import {
   fetchLatestQuizBundle,
   submitPracticeAttempt,
   type MasteryEvaluationResult,
+  type PracticeGenerationStatusPayload,
   type QuizItem,
 } from "@/lib/api";
 import {
@@ -31,12 +32,14 @@ import {
   clearStoredQuiz,
   getQuizItemNotebookId,
   loadStoredMemory,
+  loadStoredNotebookId,
   loadStoredPracticeState,
   loadStoredQuiz,
   loadStoredQuizMeta,
   persistMemory,
   persistPracticeState,
   persistQuiz,
+  persistStoredNotebookId,
   setLearningStoreUser,
   type StoredPracticeState,
 } from "@/lib/learning-store";
@@ -54,7 +57,7 @@ interface AttemptFeedback {
 }
 
 interface LearningCenterPracticeTarget {
-  subjectId: string;
+  notebookId: string;
   conceptId: string;
   conceptName: string;
 }
@@ -62,7 +65,7 @@ interface LearningCenterPracticeTarget {
 function practicePackFailureMessage(result: {
   quiz_request?: { need_clarification?: boolean } | null;
   quiz_clarification?: unknown;
-  generation_status?: Record<string, unknown>;
+  generation_status?: PracticeGenerationStatusPayload;
   message?: string;
 }) {
   if (result.quiz_clarification || result.quiz_request?.need_clarification) {
@@ -126,7 +129,10 @@ function parseLearningCenterPracticeTarget(): LearningCenterPracticeTarget | nul
 
   const conceptName = params.get("concept_name")?.trim() || conceptId;
   return {
-    subjectId: params.get("subject")?.trim() || DEFAULT_NOTEBOOK_ID,
+    notebookId:
+      params.get("notebook")?.trim() ||
+      params.get("subject")?.trim() ||
+      DEFAULT_NOTEBOOK_ID,
     conceptId,
     conceptName,
   };
@@ -272,13 +278,14 @@ export default function PracticePage() {
       return;
     }
 
-    void fetchLatestQuizBundle(userId)
+    const activeNotebookId = loadStoredNotebookId(DEFAULT_NOTEBOOK_ID);
+    void fetchLatestQuizBundle(userId, activeNotebookId)
       .then((remoteBundle) => {
         setQuizList(remoteBundle.quizItems);
         restorePracticeState(
           remoteBundle.quizItems,
           remoteBundle.sessionId,
-          remoteBundle.notebookId
+          remoteBundle.notebookId || activeNotebookId
         );
         if (remoteBundle.quizItems.length > 0) {
           persistQuiz(remoteBundle.quizItems, {
@@ -538,7 +545,7 @@ export default function PracticePage() {
       const result = await createPracticePack({
         user_id: user.id,
         session_id: currentSessionId,
-        subject_id: learningCenterTarget.subjectId,
+        subject_id: learningCenterTarget.notebookId,
         request_text: `针对「${learningCenterTarget.conceptName}」生成 5 道 408 风格单选题`,
         current_practice_question: currentQuiz,
         last_practice_pack: quizList,
@@ -551,11 +558,11 @@ export default function PracticePage() {
       });
 
       if (Array.isArray(result.items) && result.items.length > 0) {
-        const subjectId = result.subject_id || learningCenterTarget.subjectId;
+        const nextNotebookId = result.subject_id || learningCenterTarget.notebookId;
         const nextQuizList = result.items.map((item) => ({
           ...item,
-          subject_id: item.subject_id || subjectId,
-          notebook_id: item.notebook_id || subjectId,
+          subject_id: item.subject_id || nextNotebookId,
+          notebook_id: item.notebook_id || nextNotebookId,
           knowledge_point: item.knowledge_point || learningCenterTarget.conceptName,
           concept_id: item.concept_id || learningCenterTarget.conceptId,
           concept_name: item.concept_name || learningCenterTarget.conceptName,
@@ -565,17 +572,18 @@ export default function PracticePage() {
         persistQuiz(nextQuizList, {
           topic: learningCenterTarget.conceptName,
           topics: [learningCenterTarget.conceptName],
-          subjectId,
+          subjectId: nextNotebookId,
           sessionId: currentSessionId,
           shouldSwitchTopic: true,
         });
+        persistStoredNotebookId(nextNotebookId);
         setQuizList(nextQuizList);
         setCurrentIndex(0);
         setSelectedOption(null);
         setFeedback(null);
         setShowHint(false);
         setSubmitError("");
-        setCurrentNotebookId(subjectId);
+        setCurrentNotebookId(nextNotebookId);
         setIsPracticeCompleted(false);
         setPracticeCompletedAt(null);
         hasLoadedPracticeStateRef.current = true;

@@ -1,0 +1,61 @@
+server:
+  port: ${CONVERSATION_SERVICE_PORT:8103}
+
+spring:
+  application:
+    name: conversation-service
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+  datasource:
+    url: ${CONVERSATION_DATABASE_URL:jdbc:postgresql://localhost:5433/learning_assistant}
+    username: ${POSTGRES_USER:learning_user}
+    password: ${POSTGRES_PASSWORD:learning_password}
+  flyway:
+    enabled: true
+    default-schema: conversation
+    create-schemas: true
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_schema: conversation
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+learning:
+  ai:
+    queue:
+      qa-request: ai.qa.request
+      qa-result: conversation.qa.result
+      practice-generate-request: ai.practice.generate.request
+      practice-result: conversation.practice.result
+      mastery-evaluate-request: ai.mastery.evaluate.request
+      mastery-result: conversation.mastery.result
+  settings:
+    service-url: ${SETTINGS_SERVICE_URL:http://localhost:8106}
+    model-selection-timeout-ms: ${MODEL_SELECTION_TIMEOUT_MS:800}
+    fallback-chat-model: ${LOCKED_CHAT_MODEL:deepseek-v4-pro}
+  mastery:
+    service-url: ${MASTERY_SERVICE_URL:http://localhost:8105}
+    learning-event-timeout-ms: ${MASTERY_LEARNING_EVENT_TIMEOUT_MS:1500}
+  practice:
+    service-url: ${PRACTICE_SERVICE_URL:http://localhost:8104}
+    generated-pack-timeout-ms: ${PRACTICE_GENERATED_PACK_TIMEOUT_MS:1500}
+  knowledge:
+    service-url: ${KNOWLEDGE_SERVICE_URL:http://localhost:8102}
+    retrieval-timeout-ms: ${KNOWLEDGE_RETRIEVAL_TIMEOUT_MS:1000}
+  chat:
+    inline-budget-seconds: ${CHAT_SYNC_INLINE_BUDGET_SECONDS:5}
+    poll-retry-after-ms: ${CHAT_SYNC_POLL_RETRY_AFTER_MS:2000}
+    job-ttl-seconds: ${CHAT_SYNC_JOB_TTL_SECONDS:3600}
+    ai-task-deadline-seconds: ${CHAT_AI_TASK_DEADLINE_SECONDS:120}

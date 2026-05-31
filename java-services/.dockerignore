@@ -1,0 +1,8 @@
+**/target/
+**/.gradle/
+**/.mvn/wrapper/maven-wrapper.jar
+.git/
+.idea/
+.vscode/
+*.iml
+.DS_Store

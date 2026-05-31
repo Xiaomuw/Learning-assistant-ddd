@@ -19,7 +19,7 @@ os.environ.setdefault(
 )
 
 from app.infrastructure.db.models import KbSubjectModel  # noqa: E402
-from app.infrastructure.db.repositories import knowledge_taxonomy  # noqa: E402
+import app.infrastructure.db.repositories.knowledge_taxonomy as knowledge_taxonomy  # noqa: E402
 
 
 class _FakeSession:
@@ -84,7 +84,11 @@ class KnowledgeTaxonomyTest(unittest.TestCase):
         self.assertIn("flush", events)
         self.assertLess(events.index("flush"), events.index("chapter"))
         self.assertLess(events.index("flush"), events.index("topic"))
-        self.assertLess(events.index("flush"), events.index("concept"))
+        self.assertLess(events.index("topic"), events.index("concept"))
+        self.assertGreaterEqual(events.count("flush"), 3)
+        parent_flush_index = events.index("flush", events.index("topic"))
+        self.assertLess(parent_flush_index, events.index("concept"))
+        self.assertGreater(max(index for index, event in enumerate(events) if event == "flush"), events.index("concept"))
 
 
 if __name__ == "__main__":

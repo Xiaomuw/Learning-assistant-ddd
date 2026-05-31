@@ -10,7 +10,7 @@ from app.domains.practice.quiz_request import (
 )
 from app.domains.practice.llm import resolve_practice_generation_model
 from app.orchestration.graphs.question_generation.adapter import LegacyPracticeQuestionCandidateGenerator
-from app.orchestration.graphs.question_generation.graph import build_production_graph
+from app.orchestration.graphs.question_generation.graph import build_graph, build_production_graph
 from app.knowledge.concept_registry import ConceptNode, get_concept_registry
 from app.shared.schemas.agent_graphs import SourcePolicy
 from app.shared.schemas.contracts import PracticePackResult, PracticeRecommendation
@@ -28,6 +28,8 @@ class PracticePackService:
         current_practice_question: dict[str, Any] | PracticeRecommendation | None = None,
         last_practice_pack: list[dict[str, Any]] | None = None,
         context: dict[str, Any] | None = None,
+        model_name: str | None = None,
+        persist_generated_facts: bool = True,
     ) -> PracticePackResult:
         subject_id = normalize_subject_id(subject_id)
         resolver_context = context_from_practice_question(
@@ -92,9 +94,14 @@ class PracticePackService:
             subject_id=subject_id,
             subject_name=subject_name,
             original_question=request_text,
-            model_name=resolve_practice_generation_model(),
+            model_name=str(model_name or "").strip() or resolve_practice_generation_model(),
         )
-        result = build_production_graph(candidate_generator=generator).compile().invoke(
+        graph = (
+            build_production_graph(candidate_generator=generator)
+            if persist_generated_facts
+            else build_graph(candidate_generator=generator)
+        )
+        result = graph.compile().invoke(
             {
                 "run_id": f"practice-pack-{uuid4()}",
                 "user_id": user_id,

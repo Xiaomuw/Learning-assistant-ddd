@@ -241,6 +241,23 @@ def update_user_password_hash(user_id: str, password_hash: str) -> bool:
         return True
 
 
+def update_user_status_record(user_id: str, status: str) -> AuthUserCredentialsRecord | None:
+    with session_scope() as session:
+        row = session.get(UserModel, user_id)
+        if not row:
+            return None
+        row.status = status
+        row.updated_at = utcnow()
+        session.flush()
+        return AuthUserCredentialsRecord(
+            id=row.id,
+            email=row.email,
+            password_hash=row.password_hash,
+            status=row.status,
+            last_login_at=row.last_login_at.isoformat() if row.last_login_at else "",
+        )
+
+
 def save_refresh_token_record(
     user_id: str,
     token_jti: str,
@@ -316,7 +333,7 @@ def revoke_refresh_token_by_jti(token_jti: str) -> bool:
         return True
 
 
-def revoke_refresh_tokens_for_user(user_id: str) -> None:
+def revoke_refresh_tokens_for_user(user_id: str) -> int:
     with session_scope() as session:
         rows = session.scalars(
             select(AuthRefreshTokenModel).where(
@@ -328,6 +345,7 @@ def revoke_refresh_tokens_for_user(user_id: str) -> None:
         for row in rows:
             row.revoked_at = now
         session.flush()
+        return len(rows)
 
 
 def get_active_email_verification_challenge_record(

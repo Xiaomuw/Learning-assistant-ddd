@@ -1,0 +1,2372 @@
+openapi: 3.1.0
+info:
+  title: Learning Assistant Public API
+  version: 0.1.0
+  description: >
+    Public compatibility contract for the H5 and WeChat mini-program clients.
+    Product language is notebook-first; subject_id remains a wire-compatible alias.
+servers:
+  - url: /api
+tags:
+  - name: Auth
+  - name: Chat
+  - name: Notebook
+  - name: Practice
+  - name: User Data
+  - name: Settings
+paths:
+  /auth/register/send-code:
+    post:
+      tags: [Auth]
+      operationId: sendRegisterCode
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendRegisterCodeRequest"
+      responses:
+        "200":
+          description: Code accepted for delivery.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SendRegisterCodeResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /auth/register/complete:
+    post:
+      tags: [Auth]
+      operationId: completeRegister
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterCompleteRequest"
+      responses:
+        "201":
+          description: Registered and authenticated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthEnvelope"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /auth/register:
+    post:
+      tags: [Auth]
+      operationId: legacyRegister
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LegacyRegisterRequest"
+      responses:
+        "201":
+          description: Registered and authenticated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthEnvelope"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /auth/login:
+    post:
+      tags: [Auth]
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Authenticated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthEnvelope"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      operationId: refresh
+      responses:
+        "200":
+          description: Refreshed cookie or bearer token session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthEnvelope"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logout
+      responses:
+        "200":
+          description: Logout completed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /auth/change-password:
+    post:
+      tags: [Auth]
+      operationId: changePassword
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangePasswordRequest"
+      responses:
+        "200":
+          description: Password changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthEnvelope"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /auth/me:
+    get:
+      tags: [Auth]
+      operationId: me
+      responses:
+        "200":
+          description: Current user.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthEnvelope"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /auth/wechat-mini/login:
+    post:
+      tags: [Auth]
+      operationId: wechatMiniLogin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WechatMiniLoginRequest"
+      responses:
+        "200":
+          description: WeChat mini-program token envelope.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthTokenEnvelope"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /auth/wechat-mini/refresh:
+    post:
+      tags: [Auth]
+      operationId: wechatMiniRefresh
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshTokenRequest"
+      responses:
+        "200":
+          description: Refreshed mini-program token envelope.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthTokenEnvelope"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /auth/wechat-mini/logout:
+    post:
+      tags: [Auth]
+      operationId: wechatMiniLogout
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WechatMiniLogoutRequest"
+      responses:
+        "200":
+          description: Token revoked.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /chat:
+    post:
+      tags: [Chat]
+      operationId: streamChat
+      description: SSE endpoint. Emits status, routing, retrieval, answer_delta, explanation, quiz, memory, done, and error events.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatRequest"
+      responses:
+        "200":
+          description: text/event-stream response.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /chat/sync:
+    post:
+      tags: [Chat]
+      operationId: chatSync
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatRequest"
+      responses:
+        "200":
+          description: Completed or pending chat response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /chat/jobs/{job_id}:
+    get:
+      tags: [Chat]
+      operationId: getChatJob
+      parameters:
+        - $ref: "#/components/parameters/JobId"
+      responses:
+        "200":
+          description: Chat job state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatJobResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /chat/jobs/{job_id}/poll:
+    post:
+      tags: [Chat]
+      operationId: pollChatJob
+      parameters:
+        - $ref: "#/components/parameters/JobId"
+      responses:
+        "200":
+          description: Chat job state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatJobResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /subjects:
+    get:
+      tags: [Notebook]
+      operationId: listSubjects
+      responses:
+        "200":
+          description: Notebook list using legacy subject wire shape.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Notebook"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+    post:
+      tags: [Notebook]
+      operationId: createSubject
+      deprecated: true
+      x-admin-gated: true
+      description: Admin-gated legacy compatibility operation; ordinary H5/mini-program clients must not call it directly.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotebookCreateRequest"
+      responses:
+        "201":
+          description: Created notebook.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Notebook"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /subjects/{subject_id}:
+    get:
+      tags: [Notebook]
+      operationId: getSubject
+      parameters:
+        - $ref: "#/components/parameters/SubjectId"
+      responses:
+        "200":
+          description: Notebook detail using the legacy subject route.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Notebook"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+    put:
+      tags: [Notebook]
+      operationId: updateSubject
+      deprecated: true
+      x-admin-gated: true
+      description: Admin-gated legacy compatibility operation; ordinary H5/mini-program clients must not call it directly.
+      parameters:
+        - $ref: "#/components/parameters/SubjectId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotebookCreateRequest"
+      responses:
+        "200":
+          description: Updated notebook using the legacy subject route.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Notebook"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+    delete:
+      tags: [Notebook]
+      operationId: deleteSubject
+      deprecated: true
+      x-admin-gated: true
+      description: Admin-gated legacy compatibility operation; ordinary H5/mini-program clients must not call it directly.
+      parameters:
+        - $ref: "#/components/parameters/SubjectId"
+      responses:
+        "200":
+          description: Deleted notebook using the legacy subject route.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /notebooks:
+    get:
+      tags: [Notebook]
+      operationId: listNotebooks
+      responses:
+        "200":
+          description: Notebook list.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Notebook"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+    post:
+      tags: [Notebook]
+      operationId: createNotebook
+      deprecated: true
+      x-admin-gated: true
+      description: Admin-gated legacy compatibility operation; ordinary H5/mini-program clients must not call it directly.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotebookCreateRequest"
+      responses:
+        "201":
+          description: Created notebook.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Notebook"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /notebooks/{subject_id}:
+    get:
+      tags: [Notebook]
+      operationId: getNotebook
+      parameters:
+        - $ref: "#/components/parameters/SubjectId"
+      responses:
+        "200":
+          description: Notebook detail.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Notebook"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+    put:
+      tags: [Notebook]
+      operationId: updateNotebook
+      deprecated: true
+      x-admin-gated: true
+      description: Admin-gated legacy compatibility operation; ordinary H5/mini-program clients must not call it directly.
+      parameters:
+        - $ref: "#/components/parameters/SubjectId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotebookCreateRequest"
+      responses:
+        "200":
+          description: Updated notebook.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Notebook"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+    delete:
+      tags: [Notebook]
+      operationId: deleteNotebook
+      deprecated: true
+      x-admin-gated: true
+      description: Admin-gated legacy compatibility operation; ordinary H5/mini-program clients must not call it directly.
+      parameters:
+        - $ref: "#/components/parameters/SubjectId"
+      responses:
+        "200":
+          description: Deleted notebook.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /notebooks/{subject_id}/knowledge/status:
+    get:
+      tags: [Notebook]
+      operationId: notebookKnowledgeStatus
+      parameters:
+        - $ref: "#/components/parameters/SubjectId"
+      responses:
+        "200":
+          description: Notebook knowledge status.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotebookKnowledgeStatus"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /subjects/{subject_id}/knowledge/status:
+    get:
+      tags: [Notebook]
+      operationId: subjectKnowledgeStatus
+      parameters:
+        - $ref: "#/components/parameters/SubjectId"
+      responses:
+        "200":
+          description: Notebook knowledge status using the legacy subject route.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotebookKnowledgeStatus"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /notebooks/{subject_id}/generate:
+    post:
+      tags: [Notebook]
+      operationId: generateNotebookKnowledgeBase
+      deprecated: true
+      x-admin-gated: true
+      description: Admin-gated legacy compatibility operation; ordinary H5/mini-program clients must not call it directly.
+      parameters:
+        - $ref: "#/components/parameters/SubjectId"
+      responses:
+        "200":
+          description: Generated notebook knowledge base summary.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotebookKnowledgeGenerationResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /subjects/{subject_id}/generate:
+    post:
+      tags: [Notebook]
+      operationId: generateSubjectKnowledgeBase
+      deprecated: true
+      x-admin-gated: true
+      description: Admin-gated legacy compatibility operation; ordinary H5/mini-program clients must not call it directly.
+      parameters:
+        - $ref: "#/components/parameters/SubjectId"
+      responses:
+        "200":
+          description: Generated notebook knowledge base summary using the legacy subject route.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotebookKnowledgeGenerationResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /upload:
+    post:
+      tags: [Notebook]
+      operationId: uploadPdf
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                subject_id:
+                  type: string
+      responses:
+        "200":
+          description: PDF accepted and indexed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IngestResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /upload/urls:
+    post:
+      tags: [Notebook]
+      operationId: uploadUrls
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UrlIngestRequest"
+      responses:
+        "200":
+          description: URLs accepted and indexed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IngestResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /users/{user_id}/memory:
+    get:
+      tags: [User Data]
+      operationId: userMemory
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "200":
+          description: User memory.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Memory"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /users/{user_id}/knowledge/mastery:
+    get:
+      tags: [User Data]
+      operationId: knowledgeMastery
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+        - name: subject_id
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        "200":
+          description: Mastery list.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeMasteryResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /users/{user_id}/learning-center:
+    get:
+      tags: [User Data]
+      operationId: learningCenter
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+        - name: subject_id
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Learning center aggregate.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LearningCenterResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /users/{user_id}/profile:
+    get:
+      tags: [User Data]
+      operationId: getUserProfile
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "200":
+          description: User profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+    put:
+      tags: [User Data]
+      operationId: updateUserProfile
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserProfileUpdateRequest"
+      responses:
+        "200":
+          description: Updated user profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /users/{user_id}/sessions:
+    get:
+      tags: [User Data]
+      operationId: listSessions
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "200":
+          description: Chat sessions.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ChatSession"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /users/{user_id}/sessions/{session_id}:
+    delete:
+      tags: [User Data]
+      operationId: deleteSession
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Deleted session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /users/{user_id}/quiz/latest:
+    get:
+      tags: [Practice]
+      operationId: latestQuiz
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+        - name: subject_id
+          in: query
+          description: Optional notebook or legacy subject id used to scope the latest quiz lookup.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Latest quiz bundle.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LatestQuizResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /users/{user_id}/practice/recommendations:
+    get:
+      tags: [Practice]
+      operationId: practiceRecommendations
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+        - name: subject_id
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 8
+            default: 4
+      responses:
+        "200":
+          description: Practice recommendations.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PracticeRecommendationsResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /practice/attempts:
+    post:
+      tags: [Practice]
+      operationId: submitPracticeAttempt
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PracticeAttemptRequest"
+      responses:
+        "200":
+          description: Attempt result.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PracticeAttemptResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /practice/packs:
+    post:
+      tags: [Practice]
+      operationId: createPracticePack
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PracticePackRequest"
+      responses:
+        "200":
+          description: Practice pack result.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PracticePackResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /settings/model:
+    get:
+      tags: [Settings]
+      operationId: getModelSettings
+      responses:
+        "200":
+          description: Model settings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelConfigResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+    put:
+      tags: [Settings]
+      operationId: updateModelSettings
+      deprecated: true
+      x-admin-gated: true
+      description: Admin-gated legacy compatibility operation; ordinary H5/mini-program clients must not call it directly.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ModelConfigUpdateRequest"
+      responses:
+        "200":
+          description: Updated model settings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelConfigResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /settings/model/health:
+    get:
+      tags: [Settings]
+      operationId: modelHealth
+      parameters:
+        - name: chat_model
+          in: query
+          description: Optional chat model id to validate when model switching allows it.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Model health.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelHealthResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /settings/observability/langsmith/health:
+    get:
+      tags: [Settings]
+      operationId: langsmithHealth
+      responses:
+        "200":
+          description: Redacted LangSmith tracing readiness status.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LangSmithHealthResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+components:
+  responses:
+    ErrorResponse:
+      description: Public error response shared by gateway and Java services.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+  parameters:
+    UserId:
+      name: user_id
+      in: path
+      required: true
+      schema:
+        type: string
+    SubjectId:
+      name: subject_id
+      in: path
+      required: true
+      schema:
+        type: string
+    JobId:
+      name: job_id
+      in: path
+      required: true
+      schema:
+        type: string
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [reason]
+      properties:
+        code:
+          type: string
+          description: Stable machine-readable error code. Mirrors reason when a legacy code is not available.
+        detail:
+          type: string
+          description: Human-readable error detail used by FastAPI-compatible clients.
+        error:
+          type: string
+          description: Legacy human-readable error message used by auth clients.
+        reason:
+          type: string
+          description: Stable machine-readable error reason used by H5/Taro diagnostics.
+    SendRegisterCodeRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+    SendRegisterCodeResponse:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+        expires_in_seconds:
+          type: integer
+          nullable: true
+        resend_after_seconds:
+          type: integer
+          nullable: true
+        retry_after_seconds:
+          type: integer
+          nullable: true
+    RegisterCompleteRequest:
+      type: object
+      required: [email, code, password]
+      properties:
+        email:
+          type: string
+          format: email
+        code:
+          type: string
+        password:
+          type: string
+        display_name:
+          type: string
+          description: Optional learner display name preserved for H5/FastAPI compatibility.
+    LegacyRegisterRequest:
+      type: object
+      required: [email, password]
+      description: >
+        Legacy /auth/register supports the current FastAPI code-based body when
+        code is supplied, while preserving the no-code local fallback used by cutover smoke tests.
+      properties:
+        email:
+          type: string
+          format: email
+        code:
+          type: string
+          description: Optional FastAPI-compatible registration code.
+        password:
+          type: string
+        display_name:
+          type: string
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+    ChangePasswordRequest:
+      type: object
+      required: [new_password]
+      description: >
+        Clients may send either old_password from the OpenAPI contract or current_password
+        from the existing H5/FastAPI wire shape.
+      properties:
+        current_password:
+          type: string
+          description: Legacy H5/FastAPI-compatible alias for old_password.
+        old_password:
+          type: string
+        new_password:
+          type: string
+    WechatMiniLoginRequest:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+        display_name:
+          type: string
+    RefreshTokenRequest:
+      type: object
+      required: [refresh_token]
+      properties:
+        refresh_token:
+          type: string
+    WechatMiniLogoutRequest:
+      type: object
+      description: >
+        FastAPI-compatible mini-program logout body. refresh_token is optional so
+        logout stays idempotent when the client has already dropped local token state.
+      properties:
+        refresh_token:
+          type: string
+          nullable: true
+    User:
+      type: object
+      required: [id, email, display_name, status]
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        display_name:
+          type: string
+        status:
+          type: string
+          enum: [active]
+    AuthEnvelope:
+      type: object
+      required: [user]
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        access_token:
+          type: string
+          nullable: true
+        refresh_token:
+          type: string
+          nullable: true
+    AuthTokenEnvelope:
+      type: object
+      required: [user, access_token, refresh_token, token_type, expires_in]
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        access_token:
+          type: string
+        refresh_token:
+          type: string
+        token_type:
+          type: string
+          default: bearer
+        expires_in:
+          type: integer
+    MessageResponse:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+    ChatRequest:
+      type: object
+      required: [user_id, session_id, question]
+      properties:
+        user_id:
+          type: string
+        session_id:
+          type: string
+        question:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        subject_id:
+          type: string
+          default: data-structure
+        thinking_mode:
+          type: boolean
+          default: false
+        allow_web:
+          type: boolean
+          default: false
+        client_request_id:
+          type: string
+          maxLength: 160
+          nullable: true
+    ChatResponse:
+      type: object
+      required: [session_id, question_type, route, final_answer, explanation, status]
+      properties:
+        session_id:
+          type: string
+        question_type:
+          type: string
+          enum:
+            - concept
+            - problem
+            - compare
+            - application
+            - practice
+            - review
+            - meta
+            - smalltalk
+            - mcq_problem
+            - simple_fact
+            - meta_tool_usage
+            - practice_generation
+            - realtime_or_fresh
+            - mastery_evaluation
+        route:
+          type: string
+          enum:
+            - fast
+            - explain
+            - rag
+            - agent
+            - direct
+            - practice
+            - meta
+            - limited
+            - mastery
+            - qa
+          default: explain
+        final_answer:
+          type: string
+        explanation:
+          type: object
+          additionalProperties: true
+        quiz_items:
+          type: array
+          nullable: true
+          items:
+            $ref: "#/components/schemas/QuizItem"
+        quiz_request:
+          $ref: "#/components/schemas/QuizRequestResolution"
+          nullable: true
+        quiz_clarification:
+          $ref: "#/components/schemas/QuizClarificationPanel"
+          nullable: true
+        memory:
+          $ref: "#/components/schemas/Memory"
+        status:
+          type: string
+          enum: [completed, pending, failed]
+        job_id:
+          type: string
+          nullable: true
+        request_id:
+          type: string
+          nullable: true
+        retry_after_ms:
+          type: integer
+          nullable: true
+        retryable:
+          type: boolean
+          nullable: true
+        tool_calls:
+          type: array
+          nullable: true
+          items:
+            type: object
+            additionalProperties: true
+        external_tool_calls:
+          type: array
+          nullable: true
+          items:
+            type: object
+            additionalProperties: true
+        tool_invocation_trace:
+          type: object
+          nullable: true
+          additionalProperties: true
+        web_search_attempted:
+          type: boolean
+          nullable: true
+        web_search_used:
+          type: boolean
+          nullable: true
+        web_search_error:
+          type: string
+          nullable: true
+        trace_records:
+          type: array
+          nullable: true
+          items:
+            type: object
+            additionalProperties: true
+        execution_mode:
+          type: string
+          nullable: true
+        reasoning_summary:
+          type: string
+          nullable: true
+        source_usage:
+          type: string
+          nullable: true
+        selected_model_profile:
+          type: object
+          nullable: true
+          additionalProperties: true
+        primary_model_id:
+          type: string
+          nullable: true
+        fallback_model_id:
+          type: string
+          nullable: true
+        fallback_used:
+          type: boolean
+          nullable: true
+        fallback_reason:
+          type: string
+          nullable: true
+        model_attempts:
+          type: array
+          nullable: true
+          items:
+            type: object
+            additionalProperties: true
+        model_latency_ms:
+          type: integer
+          nullable: true
+        streaming_mode:
+          type: string
+          nullable: true
+        streaming_token_count:
+          type: integer
+          nullable: true
+        streaming_degraded_reason:
+          type: string
+          nullable: true
+        degraded:
+          type: boolean
+          nullable: true
+    ChatJobResponse:
+      type: object
+      required: [status, job_id, request_id, retryable, retry_after_ms]
+      properties:
+        status:
+          type: string
+          enum: [pending, completed, failed]
+        job_id:
+          type: string
+        request_id:
+          type: string
+        response:
+          $ref: "#/components/schemas/ChatResponse"
+        error:
+          type: object
+          nullable: true
+          additionalProperties: true
+        retryable:
+          type: boolean
+        retry_after_ms:
+          type: integer
+          default: 2000
+    UserProfile:
+      type: object
+      required: [user_id, display_name, agent_style_name, agent_style_prompt, onboarding_completed]
+      properties:
+        user_id:
+          type: string
+        display_name:
+          type: string
+        agent_style_name:
+          type: string
+        agent_style_prompt:
+          type: string
+        onboarding_completed:
+          type: boolean
+    UserProfileUpdateRequest:
+      type: object
+      properties:
+        display_name:
+          type: string
+          maxLength: 120
+          nullable: true
+        agent_style_name:
+          type: string
+          maxLength: 120
+          nullable: true
+        agent_style_prompt:
+          type: string
+          maxLength: 4000
+          nullable: true
+        onboarding_completed:
+          type: boolean
+          nullable: true
+    ChatSession:
+      type: object
+      required: [id, user_id, subject_id, title, messages, latest_quiz, session_memory, updated_at]
+      properties:
+        id:
+          type: string
+        user_id:
+          type: string
+        subject_id:
+          type: string
+        title:
+          type: string
+        messages:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        latest_quiz:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuizItem"
+        session_memory:
+          $ref: "#/components/schemas/SessionMemory"
+        created_at:
+          type: string
+          format: date-time
+          nullable: true
+        updated_at:
+          type: string
+          format: date-time
+    SessionMemory:
+      type: object
+      additionalProperties: true
+      properties:
+        summary_text:
+          type: string
+        active_topic:
+          type: string
+        current_goal:
+          type: string
+        open_loops:
+          type: array
+          items:
+            type: string
+        resolved_points:
+          type: array
+          items:
+            type: string
+        last_question_type:
+          type: string
+        last_updated_at:
+          type: string
+          nullable: true
+    Notebook:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        icon:
+          type: string
+        description:
+          type: string
+        doc_count:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+          nullable: true
+    NotebookCreateRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        icon:
+          type: string
+        description:
+          type: string
+    NotebookKnowledgeStatus:
+      type: object
+      required: [subject_id, doc_count, retrieval_ready]
+      properties:
+        subject_id:
+          type: string
+        collection_name:
+          type: string
+        doc_count:
+          type: integer
+        shared_doc_count:
+          type: integer
+        personal_doc_count:
+          type: integer
+        chapter_count:
+          type: integer
+        exam_pattern_count:
+          type: integer
+        question_count:
+          type: integer
+        url_count:
+          type: integer
+        pdf_count:
+          type: integer
+        personal_pdf_count:
+          type: integer
+        personal_url_count:
+          type: integer
+        personal_ready:
+          type: boolean
+        embedding_ready:
+          type: boolean
+        coverage_score:
+          type: number
+          minimum: 0
+          maximum: 1
+        retrieval_ready:
+          type: boolean
+        missing_doc_types:
+          type: array
+          items:
+            type: string
+        suggested_actions:
+          type: array
+          items:
+            type: string
+        coverage_level:
+          type: string
+          enum: [empty, sparse, partial, ready]
+    NotebookKnowledgeGenerationResponse:
+      type: object
+      required: [subject_id, subject_name, chapters, total_chunks, message]
+      properties:
+        subject_id:
+          type: string
+        subject_name:
+          type: string
+        chapters:
+          type: integer
+        total_chunks:
+          type: integer
+        chapter_titles:
+          type: array
+          items:
+            type: string
+        message:
+          type: string
+    UrlIngestRequest:
+      type: object
+      required: [subject_id, urls]
+      properties:
+        subject_id:
+          type: string
+        urls:
+          type: array
+          items:
+            type: string
+            format: uri
+    IngestResponse:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+        filename:
+          type: string
+        total_pages:
+          type: integer
+        indexed_count:
+          type: integer
+        total_urls:
+          type: integer
+        successful_urls:
+          type: integer
+        total_chunks:
+          type: integer
+        mapped_chunks:
+          type: integer
+        unmapped_chunks:
+          type: integer
+        subject_id:
+          type: string
+    LatestQuizResponse:
+      type: object
+      required: [session_id, subject_id, quiz_items]
+      properties:
+        session_id:
+          type: string
+        subject_id:
+          type: string
+        quiz_items:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuizItem"
+    PracticeRecommendationsResponse:
+      type: object
+      required: [subject_id, items]
+      properties:
+        subject_id:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuizItem"
+    QuizOption:
+      type: object
+      additionalProperties: true
+      properties:
+        key:
+          type: string
+          enum: [A, B, C, D]
+        text:
+          type: string
+    QuizItem:
+      type: object
+      additionalProperties: true
+      properties:
+        difficulty:
+          type: string
+        question:
+          type: string
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuizOption"
+        correct_option:
+          type: string
+          enum: [A, B, C, D]
+        explanation:
+          type: string
+        option_rationales:
+          type: object
+          additionalProperties:
+            type: string
+        knowledge_point:
+          type: string
+        source_type:
+          type: string
+        source_name:
+          type: string
+        source_year:
+          type: integer
+          nullable: true
+        question_id:
+          type: string
+        hint:
+          type: string
+        subject_id:
+          type: string
+        notebook_id:
+          type: string
+        chapter_id:
+          type: string
+        topic_id:
+          type: string
+        concept_id:
+          type: string
+        concept_name:
+          type: string
+        concept_mapping_status:
+          type: string
+        source_session_id:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+    PracticePackRequest:
+      type: object
+      required: [user_id, request_text]
+      properties:
+        user_id:
+          type: string
+        session_id:
+          type: string
+        subject_id:
+          type: string
+        request_text:
+          type: string
+        current_practice_question:
+          $ref: "#/components/schemas/QuizItem"
+          nullable: true
+        last_practice_pack:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuizItem"
+        context:
+          type: object
+          additionalProperties: true
+        client_request_id:
+          type: string
+          nullable: true
+    QuizRecommendedOption:
+      type: object
+      required: [label, value, source]
+      properties:
+        label:
+          type: string
+        value:
+          type: string
+        source:
+          type: string
+          enum:
+            - explicit_user_input
+            - current_question
+            - last_topic
+            - recent_topic
+            - weak_point
+            - default
+            - current_context
+            - unknown
+    QuizRequestResolution:
+      type: object
+      additionalProperties: true
+      properties:
+        is_quiz_request:
+          type: boolean
+        action:
+          type: string
+          enum: [generate_practice_pack, clarify_quiz_request, continue_practice, normal_qa]
+        intent:
+          type: string
+          enum: [quiz_generation, continue_quiz_generation, quiz_answer_check, normal_qa]
+        topic:
+          type: string
+          nullable: true
+        subject_id:
+          type: string
+          nullable: true
+        requested_topic:
+          type: string
+          nullable: true
+        previous_topic:
+          type: string
+          nullable: true
+        active_topic:
+          type: string
+          nullable: true
+        should_switch_topic:
+          type: boolean
+        topic_resolution_reason:
+          type: string
+        source:
+          type: string
+          enum: [explicit_user_input, current_question, last_topic, recent_topic, weak_point, unknown]
+        question_type:
+          type: string
+          enum: [single_choice, multiple_choice, true_false, short_answer, mixed, unknown]
+        difficulty:
+          type: string
+          enum: [easy, medium, hard, adaptive, unknown]
+        count:
+          type: integer
+          nullable: true
+          minimum: 1
+          maximum: 10
+        target_module:
+          type: string
+          enum: [practice, qa]
+        need_clarification:
+          type: boolean
+        clarification_reason:
+          type: string
+          nullable: true
+        recommended_options:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuizRecommendedOption"
+        custom_input_placeholder:
+          type: string
+          nullable: true
+        reason:
+          type: string
+    QuizClarificationPanel:
+      type: object
+      additionalProperties: true
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        recommended_options:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuizRecommendedOption"
+        question_type_options:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuizRecommendedOption"
+        difficulty_options:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuizRecommendedOption"
+        count_options:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuizRecommendedOption"
+        custom_input_placeholder:
+          type: string
+    PracticeGenerationStatus:
+      type: object
+      additionalProperties: true
+      properties:
+        status:
+          type: string
+          enum: [completed, failed, degraded, needs_clarification]
+        runtime:
+          type: string
+        source:
+          type: string
+        model_name:
+          type: string
+        generated_count:
+          type: integer
+        persisted_count:
+          type: integer
+        requested_count:
+          type: integer
+        retry_count:
+          type: integer
+        quality_passed:
+          type: boolean
+        needs_clarification:
+          type: boolean
+        empty_generation:
+          type: boolean
+        ai_generation_failed:
+          type: boolean
+        fallback_count:
+          type: integer
+        partial:
+          type: boolean
+        degraded_reason:
+          type: string
+        ai_task_id:
+          type: string
+        conversation_job_id:
+          type: string
+        metrics:
+          type: object
+          additionalProperties: true
+        tool_invocation_trace:
+          type: object
+          additionalProperties: true
+    PracticePackResponse:
+      type: object
+      required: [subject_id, items]
+      properties:
+        subject_id:
+          type: string
+        quiz_request:
+          $ref: "#/components/schemas/QuizRequestResolution"
+        quiz_clarification:
+          $ref: "#/components/schemas/QuizClarificationPanel"
+          nullable: true
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuizItem"
+        generation_status:
+          $ref: "#/components/schemas/PracticeGenerationStatus"
+        errors:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        message:
+          type: string
+    PracticeAttemptRequest:
+      type: object
+      required: [user_id, quiz_item, selected_option]
+      properties:
+        user_id:
+          type: string
+        session_id:
+          type: string
+        subject_id:
+          type: string
+        quiz_item:
+          $ref: "#/components/schemas/QuizItem"
+        selected_option:
+          type: string
+          enum: [A, B, C, D]
+        client_request_id:
+          type: string
+          nullable: true
+    PracticeAttemptResponse:
+      type: object
+      required: [is_correct, selected_option, correct_option, explanation, option_rationales, memory, analysis_status]
+      properties:
+        is_correct:
+          type: boolean
+        selected_option:
+          type: string
+          enum: [A, B, C, D]
+        correct_option:
+          type: string
+          enum: [A, B, C, D]
+        explanation:
+          type: string
+        option_rationales:
+          type: object
+          additionalProperties:
+            type: string
+        memory:
+          $ref: "#/components/schemas/Memory"
+        session_memory:
+          $ref: "#/components/schemas/SessionMemory"
+          nullable: true
+        mastery_evaluation:
+          $ref: "#/components/schemas/MasteryEvaluationResult"
+          nullable: true
+        personalized_feedback:
+          type: string
+        analysis_status:
+          type: string
+          enum: [queued, completed, duplicate]
+    Memory:
+      type: object
+      required: [weak_points, error_count, recent_topics]
+      properties:
+        weak_points:
+          type: array
+          items:
+            type: string
+        error_count:
+          type: object
+          additionalProperties:
+            type: integer
+        recent_topics:
+          type: array
+          items:
+            type: string
+        last_session:
+          type: string
+    MasteryScoreBreakdown:
+      type: object
+      additionalProperties: true
+      required: [accuracy, completeness, understanding_depth, confidence, rag_doc_count, low_confidence, issues]
+      properties:
+        accuracy:
+          type: number
+        completeness:
+          type: number
+        understanding_depth:
+          type: number
+        confidence:
+          type: number
+        rag_doc_count:
+          type: integer
+        low_confidence:
+          type: boolean
+        issues:
+          type: array
+          items:
+            type: string
+    MasteryEvaluationResult:
+      type: object
+      additionalProperties: true
+      required:
+        - subject_id
+        - knowledge_point
+        - answer_type
+        - normalized_answer
+        - is_correct
+        - score
+        - mastery_score
+        - mastery_level
+        - weak_points
+        - feedback
+        - score_breakdown
+        - retrieval_diagnosis
+        - reference_doc_count
+      properties:
+        subject_id:
+          type: string
+        knowledge_point:
+          type: string
+        chapter_id:
+          type: string
+        topic_id:
+          type: string
+        concept_id:
+          type: string
+        concept_name:
+          type: string
+        concept_mapping_status:
+          type: string
+        answer_type:
+          type: string
+          enum: [mcq, blank, short_answer]
+        normalized_answer:
+          type: string
+        is_correct:
+          type: boolean
+        score:
+          type: number
+        mastery_score:
+          type: number
+        mastery_level:
+          type: string
+          enum: [mastered, learning, weak]
+        weak_points:
+          type: array
+          items:
+            type: string
+        feedback:
+          type: string
+        score_breakdown:
+          $ref: "#/components/schemas/MasteryScoreBreakdown"
+        retrieval_diagnosis:
+          type: string
+        reference_doc_count:
+          type: integer
+    KnowledgeMasteryResponse:
+      type: object
+      required: [user_id, subject_id, items]
+      properties:
+        user_id:
+          type: string
+        subject_id:
+          type: string
+          nullable: true
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/KnowledgeMasteryItem"
+    KnowledgeMasteryItem:
+      type: object
+      required:
+        - user_id
+        - subject_id
+        - knowledge_point
+        - exposure_count
+        - attempt_count
+        - correct_count
+        - wrong_count
+        - mastery_score
+        - mastery_level
+        - last_seen_at
+        - last_practiced_at
+        - updated_at
+      properties:
+        user_id:
+          type: string
+        subject_id:
+          type: string
+        knowledge_point:
+          type: string
+        chapter_id:
+          type: string
+        topic_id:
+          type: string
+        concept_id:
+          type: string
+        concept_name:
+          type: string
+        concept_mapping_status:
+          type: string
+        exposure_count:
+          type: integer
+        attempt_count:
+          type: integer
+        correct_count:
+          type: integer
+        wrong_count:
+          type: integer
+        mastery_score:
+          type: number
+        mastery_level:
+          type: string
+          enum: [mastered, learning, weak]
+        last_seen_at:
+          type: string
+        last_practiced_at:
+          type: string
+        updated_at:
+          type: string
+    LearningCenterStatusCounts:
+      type: object
+      required: [unstarted, weak, learning, mastered]
+      properties:
+        unstarted:
+          type: integer
+        weak:
+          type: integer
+        learning:
+          type: integer
+        mastered:
+          type: integer
+    LearningCenterConcept:
+      type: object
+      required:
+        - concept_id
+        - concept_name
+        - subject_id
+        - aliases
+        - importance
+        - exam_frequency
+        - prerequisites
+        - p_mastery
+        - status
+        - tested
+        - test_status
+        - attempt_count
+        - correct_count
+        - wrong_count
+        - question_count
+      properties:
+        concept_id:
+          type: string
+        concept_name:
+          type: string
+        subject_id:
+          type: string
+        chapter_id:
+          type: string
+        topic_id:
+          type: string
+        aliases:
+          type: array
+          items:
+            type: string
+        importance:
+          type: string
+          enum: [high, medium, low]
+        exam_frequency:
+          type: string
+          enum: [high, medium, low]
+        prerequisites:
+          type: array
+          items:
+            type: string
+        p_mastery:
+          type: number
+        mastery_score:
+          type: number
+        coverage_ratio:
+          type: number
+        status:
+          type: string
+          enum: [unstarted, weak, learning, mastered]
+        status_counts:
+          $ref: "#/components/schemas/LearningCenterStatusCounts"
+        weak_count:
+          type: integer
+        tested:
+          type: boolean
+        test_status:
+          type: string
+          enum: [untested, tested]
+        attempt_count:
+          type: integer
+        correct_count:
+          type: integer
+        wrong_count:
+          type: integer
+        question_count:
+          type: integer
+        last_practiced_at:
+          type: string
+          nullable: true
+        updated_at:
+          type: string
+          nullable: true
+    LearningCenterTopic:
+      type: object
+      required:
+        - topic_id
+        - topic_name
+        - subject_id
+        - chapter_id
+        - mastery_score
+        - coverage_ratio
+        - status_counts
+        - weak_count
+        - tested_count
+        - untested_count
+        - tested_ratio
+        - attempt_count
+        - correct_count
+        - wrong_count
+        - concepts
+      properties:
+        topic_id:
+          type: string
+        topic_name:
+          type: string
+        subject_id:
+          type: string
+        chapter_id:
+          type: string
+        mastery_score:
+          type: number
+        coverage_ratio:
+          type: number
+        status_counts:
+          $ref: "#/components/schemas/LearningCenterStatusCounts"
+        weak_count:
+          type: integer
+        tested_count:
+          type: integer
+        untested_count:
+          type: integer
+        tested_ratio:
+          type: number
+        attempt_count:
+          type: integer
+        correct_count:
+          type: integer
+        wrong_count:
+          type: integer
+        updated_at:
+          type: string
+          nullable: true
+        concepts:
+          type: array
+          items:
+            $ref: "#/components/schemas/LearningCenterConcept"
+    LearningCenterChapter:
+      type: object
+      required:
+        - chapter_id
+        - chapter_name
+        - subject_id
+        - mastery_score
+        - coverage_ratio
+        - status_counts
+        - weak_count
+        - tested_count
+        - untested_count
+        - tested_ratio
+        - attempt_count
+        - correct_count
+        - wrong_count
+        - topics
+      properties:
+        chapter_id:
+          type: string
+        chapter_name:
+          type: string
+        subject_id:
+          type: string
+        mastery_score:
+          type: number
+        coverage_ratio:
+          type: number
+        status_counts:
+          $ref: "#/components/schemas/LearningCenterStatusCounts"
+        weak_count:
+          type: integer
+        tested_count:
+          type: integer
+        untested_count:
+          type: integer
+        tested_ratio:
+          type: number
+        attempt_count:
+          type: integer
+        correct_count:
+          type: integer
+        wrong_count:
+          type: integer
+        updated_at:
+          type: string
+          nullable: true
+        topics:
+          type: array
+          items:
+            $ref: "#/components/schemas/LearningCenterTopic"
+    LearningCenterSubject:
+      type: object
+      required:
+        - subject_id
+        - subject_name
+        - mastery_score
+        - coverage_ratio
+        - status_counts
+        - weak_count
+        - tested_count
+        - untested_count
+        - tested_ratio
+        - attempt_count
+        - correct_count
+        - wrong_count
+        - chapters
+      properties:
+        subject_id:
+          type: string
+        subject_name:
+          type: string
+        mastery_score:
+          type: number
+        coverage_ratio:
+          type: number
+        status_counts:
+          $ref: "#/components/schemas/LearningCenterStatusCounts"
+        weak_count:
+          type: integer
+        tested_count:
+          type: integer
+        untested_count:
+          type: integer
+        tested_ratio:
+          type: number
+        attempt_count:
+          type: integer
+        correct_count:
+          type: integer
+        wrong_count:
+          type: integer
+        updated_at:
+          type: string
+          nullable: true
+        chapters:
+          type: array
+          items:
+            $ref: "#/components/schemas/LearningCenterChapter"
+    LearningCenterNextMove:
+      type: object
+      required: [concept_id, concept_name, subject_id, action, reason]
+      properties:
+        concept_id:
+          type: string
+        concept_name:
+          type: string
+        subject_id:
+          type: string
+        subject_name:
+          type: string
+          nullable: true
+        chapter_id:
+          type: string
+          nullable: true
+        chapter_name:
+          type: string
+          nullable: true
+        topic_id:
+          type: string
+          nullable: true
+        topic_name:
+          type: string
+          nullable: true
+        action:
+          type: string
+          enum: [review_weak, practice_learning, start_high_value, none]
+        reason:
+          type: string
+        status:
+          type: string
+          enum: [unstarted, weak, learning, mastered]
+          nullable: true
+        p_mastery:
+          type: number
+          nullable: true
+        recommended_action:
+          type: string
+          enum: [review_weak, practice_learning, start_high_value, none]
+          nullable: true
+    LearningCenterResponse:
+      type: object
+      required: [user_id, subjects]
+      properties:
+        user_id:
+          type: string
+        subject_id:
+          type: string
+          nullable: true
+        subjects:
+          type: array
+          items:
+            $ref: "#/components/schemas/LearningCenterSubject"
+        next_move:
+          nullable: true
+          $ref: "#/components/schemas/LearningCenterNextMove"
+        facts_source:
+          type: string
+          enum: [graph, legacy_fallback]
+        generated_at:
+          type: string
+          nullable: true
+    ModelOption:
+      type: object
+      required: [id, label, provider, family]
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        provider:
+          type: string
+        family:
+          type: string
+    ModelConfigResponse:
+      type: object
+      required: [current_model, embedding_model, available_models, model_switching_enabled, model_switching_status, locked_model]
+      properties:
+        current_model:
+          type: string
+        embedding_model:
+          type: string
+        available_models:
+          type: array
+          items:
+            $ref: "#/components/schemas/ModelOption"
+        model_switching_enabled:
+          type: boolean
+        model_switching_status:
+          type: string
+          enum: [available, development]
+        locked_model:
+          type: string
+    ModelConfigUpdateRequest:
+      type: object
+      required: [chat_model]
+      properties:
+        chat_model:
+          type: string
+          minLength: 1
+    ModelHealthResponse:
+      type: object
+      required:
+        - chat_model
+        - chat_model_ok
+        - chat_model_error
+        - model_switching_enabled
+        - model_switching_status
+        - supports_tool_calling
+        - supports_structured_output
+      properties:
+        chat_model:
+          type: string
+        chat_model_ok:
+          type: boolean
+        chat_model_error:
+          type: string
+        model_switching_enabled:
+          type: boolean
+        model_switching_status:
+          type: string
+          enum: [available, development]
+        supports_tool_calling:
+          type: boolean
+        supports_structured_output:
+          type: boolean
+    LangSmithHealthResponse:
+      type: object
+      required:
+        - status
+        - enabled
+        - project
+        - endpoint
+        - has_api_key
+        - sdk_available
+        - client_ready
+        - langchain_tracing_v2
+        - langchain_project
+        - langchain_endpoint
+      properties:
+        status:
+          type: string
+          enum: [disabled, missing_api_key, sdk_unavailable]
+        enabled:
+          type: boolean
+        project:
+          type: string
+        endpoint:
+          type: string
+        has_api_key:
+          type: boolean
+        sdk_available:
+          type: boolean
+        client_ready:
+          type: boolean
+        langchain_tracing_v2:
+          type: boolean
+        langchain_project:
+          type: string
+        langchain_endpoint:
+          type: string
+        host:
+          type: string
+          nullable: true
+        error_type:
+          type: string
+          nullable: true

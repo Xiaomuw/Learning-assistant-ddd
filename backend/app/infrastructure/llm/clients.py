@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import hashlib
+import math
 import os
+import re
 from typing import Any
 
 from langchain_openai import ChatOpenAI, OpenAIEmbeddings
@@ -11,6 +14,7 @@ from app.infrastructure.llm.config import (
     ensure_model_env_aliases,
     get_chat_model_connection,
     get_embedding_check_ctx_length,
+    get_local_embedding_dimension,
     get_embedding_model_connection,
     get_embedding_provider,
     get_fallback_embedding_model_connection,
@@ -60,7 +64,7 @@ def validate_embedding_model_access(model_id: str | None = None) -> tuple[bool, 
     """发送一次轻量 embedding 请求，区分聊天模型和向量模型故障。"""
     try:
         connection = get_embedding_model_connection(model_id)
-        if not connection.api_key:
+        if connection.provider != "Local" and not connection.api_key:
             return False, f"{connection.provider} Embedding 模型密钥未配置"
         emb = _build_embedding_instance(connection)
         vector = emb.embed_query("health check")
@@ -215,11 +219,56 @@ def _build_openai_embeddings(connection: Any) -> OpenAIEmbeddings:
     )
 
 
+def _build_local_embeddings(connection: Any) -> Any:
+    """Build a deterministic local embedding adapter for credential-free smoke tests."""
+    from langchain_core.embeddings import Embeddings as LCEmbeddings
+
+    dimension = get_local_embedding_dimension()
+
+    class _LocalDeterministicEmbeddings(LCEmbeddings):
+        def embed_query(self, text: str) -> list[float]:
+            return _local_embedding_vector(text, dimension)
+
+        def embed_documents(self, texts: list[str]) -> list[list[float]]:
+            return [self.embed_query(text) for text in texts]
+
+    return _LocalDeterministicEmbeddings()
+
+
 def _build_embedding_instance(connection: Any) -> Any:
     """根据 provider 创建对应的 Embedding 实例。"""
     if getattr(connection, "provider", "") == "Google":
         return _build_google_embeddings()
+    if getattr(connection, "provider", "") == "Local":
+        return _build_local_embeddings(connection)
     return _build_openai_embeddings(connection)
+
+
+_LOCAL_TOKEN_RE = re.compile(r"[a-zA-Z0-9_]+|[\u4e00-\u9fff]")
+
+
+def _local_embedding_vector(text: str, dimension: int) -> list[float]:
+    tokens = _LOCAL_TOKEN_RE.findall(str(text or "").lower())
+    if not tokens:
+        tokens = [str(text or "").strip().lower() or "__blank__"]
+
+    features: list[str] = list(tokens)
+    features.extend(
+        f"{left}_{right}"
+        for left, right in zip(tokens, tokens[1:])
+        if left and right
+    )
+    vector = [0.0] * max(8, int(dimension))
+    for feature in features[:4096]:
+        digest = hashlib.blake2b(feature.encode("utf-8"), digest_size=8).digest()
+        index = int.from_bytes(digest[:4], "big") % len(vector)
+        sign = 1.0 if digest[4] & 1 else -1.0
+        vector[index] += sign
+
+    norm = math.sqrt(sum(value * value for value in vector))
+    if not norm:
+        return vector
+    return [round(value / norm, 8) for value in vector]
 
 
 def get_embeddings(
@@ -238,6 +287,10 @@ def get_embeddings(
     if connection.provider == "Google":
         instance = _build_google_embeddings()
         logger.debug(f"✅ Embedding 就绪: {connection.model_id} (Google)")
+        return instance
+    if connection.provider == "Local":
+        instance = _build_local_embeddings(connection)
+        logger.debug(f"✅ 本地 deterministic Embedding 就绪: {connection.model_id}")
         return instance
 
     # OpenAI-compatible: 保持构造纯粹，不在高频索引/检索路径发起健康探测。

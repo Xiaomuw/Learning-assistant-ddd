@@ -1,11 +1,41 @@
+import type {
+  KnowledgeMasteryLevelValue,
+  LearningCenterExamFrequencyValue,
+  LearningCenterFactSourceValue,
+  LearningCenterImportanceLevelValue,
+  LearningCenterNextMoveActionValue,
+  LearningCenterNextMoveRecommendedActionValue,
+  LearningCenterStatusValue,
+  LearningCenterTestStatusValue,
+  LangSmithHealthStatusValue,
+  ModelSwitchingStatusValue,
+  NotebookKnowledgeCoverageLevelValue,
+  PracticeAttemptAnalysisStatusValue,
+  PracticeGenerationStatusValue,
+  QuizDifficultyValue,
+  QuizOptionKeyValue,
+  QuizQuestionTypeValue,
+  QuizRequestActionValue,
+  QuizRequestIntentValue,
+  QuizRequestSourceValue,
+  QuizTargetModuleValue,
+  UserStatusValue,
+} from "../../../contracts/generated/typescript/runtime";
+import type {
+  MasteryEvaluationResult as ContractMasteryEvaluationResult,
+  MasteryScoreBreakdown as ContractMasteryScoreBreakdown,
+  SessionMemory as ContractSessionMemory,
+} from "../../../contracts/generated/typescript/contracts";
+
 export const DEFAULT_NOTEBOOK_ID = "data-structure";
 
-export type OptionKey = "A" | "B" | "C" | "D";
+export type OptionKey = QuizOptionKeyValue;
 
 export interface AuthUser {
   id: string;
   email: string;
   display_name: string;
+  status: UserStatusValue;
 }
 
 export interface AuthTokenEnvelope {
@@ -47,10 +77,27 @@ export interface NotebookKnowledgeStatus {
   personal_ready: boolean;
   embedding_ready: boolean;
   coverage_score: number;
-  coverage_level: "empty" | "sparse" | "partial" | "ready" | string;
+  coverage_level: NotebookKnowledgeCoverageLevelValue;
   missing_doc_types: string[];
   suggested_actions: string[];
   retrieval_ready: boolean;
+}
+
+export interface NotebookUrlIngestResult {
+  total_urls: number;
+  successful_urls: number;
+  total_chunks: number;
+  notebookId: string;
+  message: string;
+}
+
+export interface NotebookFileUploadResult {
+  filename?: string;
+  total_pages?: number;
+  indexed_count?: number;
+  total_chunks: number;
+  notebookId: string;
+  message: string;
 }
 
 export interface Memory {
@@ -74,7 +121,7 @@ export interface KnowledgeMastery {
   correct_count: number;
   wrong_count: number;
   mastery_score: number;
-  mastery_level: "mastered" | "learning" | "weak" | string;
+  mastery_level: KnowledgeMasteryLevelValue;
   last_seen_at: string;
   last_practiced_at: string;
   updated_at: string;
@@ -92,7 +139,7 @@ export interface QuizOption {
 }
 
 export interface QuizItem {
-  difficulty: "基础" | "变式" | "易错" | string;
+  difficulty: string;
   question: string;
   options: QuizOption[];
   correct_option: OptionKey;
@@ -132,36 +179,9 @@ export interface Explanation {
   similar?: string[];
 }
 
-export interface MasteryScoreBreakdown {
-  accuracy: number;
-  completeness: number;
-  understanding_depth: number;
-  confidence: number;
-  rag_doc_count: number;
-  low_confidence: boolean;
-  issues: string[];
-}
-
-export interface MasteryEvaluationResult {
-  subject_id: string;
-  knowledge_point: string;
-  chapter_id?: string;
-  topic_id?: string;
-  concept_id?: string;
-  concept_name?: string;
-  concept_mapping_status?: string;
-  answer_type: "mcq" | "blank" | "short_answer" | string;
-  normalized_answer: string;
-  is_correct: boolean;
-  score: number;
-  mastery_score: number;
-  mastery_level: "mastered" | "learning" | "weak" | string;
-  weak_points: string[];
-  feedback: string;
-  score_breakdown: MasteryScoreBreakdown;
-  retrieval_diagnosis: string;
-  reference_doc_count: number;
-}
+export type MasteryScoreBreakdown = ContractMasteryScoreBreakdown;
+export type MasteryEvaluationResult = ContractMasteryEvaluationResult;
+export type PracticeAttemptSessionMemory = ContractSessionMemory;
 
 export interface PracticeAttemptResult {
   is_correct: boolean;
@@ -170,32 +190,29 @@ export interface PracticeAttemptResult {
   explanation: string;
   option_rationales: Record<string, string>;
   memory: Memory;
-  session_memory?: Record<string, any> | null;
+  session_memory?: PracticeAttemptSessionMemory | null;
   mastery_evaluation?: MasteryEvaluationResult | null;
   personalized_feedback?: string;
-  analysis_status?: "queued" | "completed" | "duplicate" | string;
+  analysis_status: PracticeAttemptAnalysisStatusValue;
 }
 
 export interface QuizRecommendedOption {
   label: string;
   value: string;
-  source: "recent_topic" | "weak_point" | "default" | "current_context" | string;
+  source: QuizRequestSourceValue | "default" | "current_context";
 }
+
+export type QuizRequestAction = QuizRequestActionValue;
+export type QuizRequestIntent = QuizRequestIntentValue;
+export type QuizRequestSource = QuizRequestSourceValue;
+export type QuizQuestionType = QuizQuestionTypeValue;
+export type QuizDifficulty = QuizDifficultyValue;
+export type QuizTargetModule = QuizTargetModuleValue;
 
 export interface QuizRequestResolution {
   is_quiz_request: boolean;
-  action:
-    | "generate_practice_pack"
-    | "clarify_quiz_request"
-    | "continue_practice"
-    | "normal_qa"
-    | string;
-  intent:
-    | "quiz_generation"
-    | "continue_quiz_generation"
-    | "quiz_answer_check"
-    | "normal_qa"
-    | string;
+  action: QuizRequestAction;
+  intent: QuizRequestIntent;
   topic: string | null;
   subject_id?: string | null;
   requested_topic?: string | null;
@@ -203,25 +220,11 @@ export interface QuizRequestResolution {
   active_topic?: string | null;
   should_switch_topic?: boolean;
   topic_resolution_reason?: string;
-  source:
-    | "explicit_user_input"
-    | "current_question"
-    | "last_topic"
-    | "recent_topic"
-    | "weak_point"
-    | "unknown"
-    | string;
-  question_type:
-    | "single_choice"
-    | "multiple_choice"
-    | "true_false"
-    | "short_answer"
-    | "mixed"
-    | "unknown"
-    | string;
-  difficulty: "easy" | "medium" | "hard" | "adaptive" | "unknown" | string;
+  source: QuizRequestSource;
+  question_type: QuizQuestionType;
+  difficulty: QuizDifficulty;
   count: number | null;
-  target_module: "practice" | "qa" | string;
+  target_module: QuizTargetModule;
   need_clarification: boolean;
   clarification_reason?: string | null;
   recommended_options: QuizRecommendedOption[];
@@ -239,7 +242,12 @@ export interface QuizClarificationPanel {
   custom_input_placeholder: string;
 }
 
-export type LearningCenterStatus = "unstarted" | "weak" | "learning" | "mastered";
+export type LearningCenterStatus = LearningCenterStatusValue;
+export type LearningCenterImportance = LearningCenterImportanceLevelValue;
+export type LearningCenterExamFrequency = LearningCenterExamFrequencyValue;
+export type LearningCenterTestStatus = LearningCenterTestStatusValue;
+export type LearningCenterNextMoveAction = LearningCenterNextMoveActionValue;
+export type LearningCenterNextMoveRecommendedAction = LearningCenterNextMoveRecommendedActionValue;
 
 export interface LearningCenterStatusCounts {
   unstarted?: number;
@@ -256,17 +264,17 @@ export interface LearningCenterConcept {
   chapter_id?: string;
   topic_id?: string;
   aliases: string[];
-  importance: "high" | "medium" | "low" | string;
-  exam_frequency: "high" | "medium" | "low" | string;
+  importance: LearningCenterImportance;
+  exam_frequency: LearningCenterExamFrequency;
   prerequisites: string[];
   p_mastery: number;
   mastery_score?: number;
   coverage_ratio?: number;
-  status: LearningCenterStatus | string;
+  status: LearningCenterStatus;
   status_counts?: LearningCenterStatusCounts;
   weak_count?: number;
   tested: boolean;
-  test_status: "untested" | "tested" | string;
+  test_status: LearningCenterTestStatus;
   attempt_count: number;
   correct_count: number;
   wrong_count: number;
@@ -335,14 +343,14 @@ export interface LearningCenterNextMove {
   subject_id: string;
   chapter_id?: string;
   topic_id?: string;
-  action?: "review_weak" | "practice_learning" | "start_high_value" | "none" | string;
+  action: LearningCenterNextMoveAction;
   reason: string;
   subject_name?: string | null;
   chapter_name?: string | null;
   topic_name?: string | null;
-  status?: LearningCenterStatus | string | null;
+  status?: LearningCenterStatus | null;
   p_mastery?: number | null;
-  recommended_action?: "qa" | "practice" | "review" | null;
+  recommended_action?: LearningCenterNextMoveRecommendedAction | null;
 }
 
 export interface LearningCenterResponse {
@@ -350,6 +358,7 @@ export interface LearningCenterResponse {
   subject_id?: string | null;
   subjects: LearningCenterSubject[];
   next_move?: LearningCenterNextMove | null;
+  facts_source?: LearningCenterFactSourceValue;
   generated_at?: string | null;
 }
 
@@ -363,18 +372,39 @@ export interface PracticePackPayload {
   context?: Record<string, any>;
 }
 
+export interface PracticeGenerationStatusPayload {
+  [key: string]: unknown;
+  status?: PracticeGenerationStatusValue;
+  runtime?: string;
+  source?: string;
+  model_name?: string;
+  generated_count?: number;
+  persisted_count?: number;
+  requested_count?: number;
+  retry_count?: number;
+  quality_passed?: boolean;
+  needs_clarification?: boolean;
+  empty_generation?: boolean;
+  ai_generation_failed?: boolean;
+  fallback_count?: number;
+  partial?: boolean;
+  degraded_reason?: string;
+  ai_task_id?: string;
+  conversation_job_id?: string;
+}
+
 export interface PracticePackResponse {
   subject_id: string;
   quiz_request: QuizRequestResolution;
   quiz_clarification?: QuizClarificationPanel | null;
   items: QuizItem[];
-  generation_status?: Record<string, any>;
+  generation_status?: PracticeGenerationStatusPayload;
   errors?: Array<Record<string, any>>;
   message?: string;
 }
 
 export interface LearningCenterPracticeTarget {
-  subjectId: string;
+  notebookId: string;
   subjectName?: string;
   chapterId?: string;
   chapterName?: string;
@@ -434,6 +464,7 @@ export interface ChatStreamDiagnostics {
   requestId?: string;
   clientRequestId?: string;
   callId?: string;
+  retryAfterMs?: number;
 }
 
 export interface ChatProcessToolCall {
@@ -460,6 +491,11 @@ export interface ChatMessage {
   content: string;
   timestamp: number;
   isError?: boolean;
+  errorReason?: string;
+  retryable?: boolean;
+  jobId?: string;
+  requestId?: string;
+  retryAfterMs?: number;
   quiz?: QuizItem[];
   quizRequest?: QuizRequestResolution;
   quizClarification?: QuizClarificationPanel;
@@ -490,8 +526,45 @@ export interface ChatSession {
   messageCount: number;
 }
 
+export interface SelectableModel {
+  id: string;
+  label: string;
+  provider: string;
+  family: string;
+}
+
+export type ModelSwitchingStatus = ModelSwitchingStatusValue;
+
+export interface ModelConfig {
+  current_model: string;
+  embedding_model: string;
+  available_models: SelectableModel[];
+  model_switching_enabled?: boolean;
+  model_switching_status?: ModelSwitchingStatus;
+  locked_model?: string;
+}
+
 export interface ModelHealth {
   chat_model: string;
   chat_model_ok: boolean;
-  chat_model_error?: string;
+  chat_model_error?: string | null;
+  model_switching_enabled?: boolean;
+  model_switching_status?: ModelSwitchingStatus;
+  supports_tool_calling?: boolean;
+  supports_structured_output?: boolean;
+}
+
+export interface LangSmithHealth {
+  status: LangSmithHealthStatusValue;
+  enabled: boolean;
+  project: string;
+  endpoint: string;
+  has_api_key: boolean;
+  sdk_available: boolean;
+  client_ready: boolean;
+  langchain_tracing_v2: boolean;
+  langchain_project: string;
+  langchain_endpoint: string;
+  host?: string | null;
+  error_type?: string | null;
 }

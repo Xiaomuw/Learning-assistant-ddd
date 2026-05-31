@@ -1,0 +1,34 @@
+server:
+  port: ${PRACTICE_SERVICE_PORT:8104}
+
+spring:
+  application:
+    name: practice-service
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+  datasource:
+    url: ${PRACTICE_DATABASE_URL:jdbc:postgresql://localhost:5433/learning_assistant}
+    username: ${POSTGRES_USER:learning_user}
+    password: ${POSTGRES_PASSWORD:learning_password}
+  flyway:
+    enabled: true
+    default-schema: practice
+    create-schemas: true
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_schema: practice
+
+practice:
+  mastery-service-url: ${MASTERY_SERVICE_URL:http://localhost:8105}
+  conversation-service-url: ${CONVERSATION_SERVICE_URL:http://localhost:8103}
+  learning-event-timeout-ms: ${PRACTICE_LEARNING_EVENT_TIMEOUT_MS:1500}
+  mastery-evaluation-timeout-ms: ${PRACTICE_MASTERY_EVALUATION_TIMEOUT_MS:1500}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

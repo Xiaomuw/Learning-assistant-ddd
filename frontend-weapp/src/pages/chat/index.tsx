@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Taro, { useDidShow, useUnload } from "@tarojs/taro";
 import { Button, ScrollView, Text, Textarea, View } from "@tarojs/components";
-import { deleteSession, ensureAuthSession, fetchModelHealth, fetchNotebooks, fetchSessions } from "@/services/api";
+import { deleteSession, ensureAuthSession, fetchModelHealth, fetchNotebooks, fetchSessions, toApiBoolean } from "@/services/api";
+import { normalizeChatErrorMetadata, type ChatErrorMessageMeta } from "@/services/chat-error-metadata";
 import { sendChatStream } from "@/services/chat-stream";
-import { buildChatStreamPayload, buildDisplayAnswerContent, dedupeDisplayAnswer } from "@/services/chat-stream-core";
+import { buildDisplayAnswerContent, dedupeDisplayAnswer } from "@/services/chat-stream-core";
 import { requireAuthUser } from "@/store/auth";
 import {
   clearChatDraft,
@@ -34,6 +35,7 @@ import {
   type QuizItem,
   type QuizRequestResolution
 } from "@/types/api";
+import { SOURCE_POLICIES } from "../../../../contracts/generated/typescript/runtime";
 import "./index.scss";
 
 const STARTER_MESSAGES: ChatMessage[] = [
@@ -81,6 +83,10 @@ interface StreamPresentation {
 const NODE_REPLAY_INTERVAL_MS = 110;
 const CHAT_DEBUG_PROCESS = (process.env.TARO_APP_CHAT_DEBUG_PROCESS || "false").toLowerCase() === "true";
 
+function chatSourcePolicyForRequest(allowWeb: boolean) {
+  return allowWeb ? SOURCE_POLICIES.OPEN_TOOLS : SOURCE_POLICIES.NOTEBOOK_ONLY;
+}
+
 function safeText(value: any) {
   return typeof value === "string" ? value.trim() : "";
 }
@@ -96,10 +102,10 @@ function safeModelAttempts(value: any) {
 function inferCallStatus(data: any, attempts: any[], streamingTokenCount?: number) {
   const explicitStatus = safeText(data?.call_status || data?.callStatus);
   if (explicitStatus) return explicitStatus;
-  if (Boolean(data?.fallback_used || data?.fallbackUsed)) return "fallback";
+  if (toApiBoolean(data?.fallback_used ?? data?.fallbackUsed)) return "fallback";
   if (attempts.some((item) => safeText(item?.status).toLowerCase() === "ok")) return "ok";
   if (typeof streamingTokenCount === "number" && streamingTokenCount > 0) return "ok";
-  if (Boolean(data?.degraded)) return "failed";
+  if (toApiBoolean(data?.degraded)) return "failed";
   return attempts.length ? "unknown" : "";
 }
 
@@ -187,7 +193,7 @@ function normalizeToolCalls(rawToolCalls: any): ChatProcessToolCall[] {
     items.push({
       name,
       label,
-      success: item.success === undefined ? !item.error : Boolean(item.success),
+      success: item.success === undefined ? !item.error : toApiBoolean(item.success),
       argsSummary: safeText(item.argsSummary) || summarizeToolArgs(name, item.args),
       error: safeText(item.error) || undefined,
       docCount
@@ -226,13 +232,13 @@ function buildExecutionInfo(data: any): ChatProcessExecution | undefined {
   const modelAttempts = safeModelAttempts(data?.model_attempts ?? data?.modelAttempts);
   const execution: ChatProcessExecution = {
     mode: EXECUTION_MODE_LABELS[executionMode] || executionMode || (streamingMode ? "流式执行" : ""),
-    degraded: Boolean(data?.degraded),
+    degraded: toApiBoolean(data?.degraded),
     modelId: safeText(profile.model_id || profile.modelId || data?.model_id || data?.modelId),
     modelFamily: safeText(profile.family || data?.modelFamily),
     modelProvider: safeText(profile.provider || data?.modelProvider),
     primaryModelId: safeText(data?.primary_model_id || data?.primaryModelId),
     fallbackModelId: safeText(data?.fallback_model_id || data?.fallbackModelId),
-    fallbackUsed: Boolean(data?.fallback_used || data?.fallbackUsed),
+    fallbackUsed: toApiBoolean(data?.fallback_used ?? data?.fallbackUsed),
     fallbackReason: safeText(data?.fallback_reason || data?.fallbackReason),
     streamingMode,
     streamingTokenCount,
@@ -390,10 +396,10 @@ function webSearchStatusText(data: any) {
   if (data?.web_search_error || data?.status === "failed") {
     return "联网检索暂时不可用，我先基于通用知识说明。";
   }
-  if (data?.web_search_used || Number(data?.doc_count || 0) > 0) {
+  if (toApiBoolean(data?.web_search_used) || Number(data?.doc_count || 0) > 0) {
     return "已联网参考资料整理。";
   }
-  if (data?.status === "skipped" || data?.web_search_attempted === false) {
+  if (data?.status === "skipped" || toApiBoolean(data?.web_search_attempted) === false) {
     return "";
   }
   return "我正在联网检索并整理答案。";
@@ -486,11 +492,11 @@ function repairStatusText(data: any) {
   const status = quizGenerationStatus(data) || {};
   const attemptCount = Number(status?.repair_attempt_count || data?.repair_attempt_count || 0);
   const replacedCount = Number(status?.repair_replaced_count || data?.repair_replaced_count || 0);
-  const modelUsed = status?.repair_model_used || data?.repair_model_used;
+  const modelUsed = toApiBoolean(status?.repair_model_used ?? data?.repair_model_used);
   const parts: string[] = [];
   if (attemptCount > 0) parts.push(`质量门修复 ${attemptCount} 轮`);
   if (replacedCount > 0) parts.push(`替换补齐 ${replacedCount} 道题`);
-  if (modelUsed) parts.push(`修复模型 ${modelUsed}`);
+  if (modelUsed) parts.push("已调用模型修题");
   return parts.join("，");
 }
 
@@ -536,7 +542,7 @@ function statusStage(data: any): ChatProcessStage {
     return {
       key: "web_search",
       label: "网络搜索",
-      detail: searchStatus || (data?.web_search_used ? "已联网参考资料整理。" : "未使用网络搜索。"),
+      detail: searchStatus || (toApiBoolean(data?.web_search_used) ? "已联网参考资料整理。" : "未使用网络搜索。"),
       status: "completed",
       ...elapsed
     };
@@ -589,7 +595,7 @@ function webSearchStageFromData(data: any): ChatProcessStage | undefined {
   return {
     key: "web_search",
     label: "网络搜索",
-    detail: searchStatus || (data?.web_search_used ? "已联网参考资料整理。" : "未使用网络搜索。"),
+    detail: searchStatus || (toApiBoolean(data?.web_search_used) ? "已联网参考资料整理。" : "未使用网络搜索。"),
     status: data?.web_search_error || data?.status === "failed" ? "failed" : "completed",
     ...(typeof data?.elapsed === "number" ? { elapsed: data.elapsed } : {})
   };
@@ -612,7 +618,8 @@ function streamDiagnosticsDetail(diagnostics: ChatStreamDiagnostics) {
     typeof diagnostics.realTokenDeltaCount === "number" ? `真实 ${diagnostics.realTokenDeltaCount}` : "",
     typeof diagnostics.syntheticDeltaCount === "number" ? `节点 ${diagnostics.syntheticDeltaCount}` : "",
     typeof diagnostics.firstChunkMs === "number" ? `首包 ${diagnostics.firstChunkMs}ms` : "",
-    typeof diagnostics.firstRealTokenDeltaMs === "number" ? `首个真实片段 ${diagnostics.firstRealTokenDeltaMs}ms` : ""
+    typeof diagnostics.firstRealTokenDeltaMs === "number" ? `首个真实片段 ${diagnostics.firstRealTokenDeltaMs}ms` : "",
+    typeof diagnostics.retryAfterMs === "number" ? `重试 ${diagnostics.retryAfterMs}ms` : ""
   ].filter(Boolean);
   const degraded = streamingDegradedText(diagnostics.degradedReason);
   const detail = safeText(diagnostics.detail);
@@ -933,7 +940,7 @@ export default function ChatPage() {
     };
   }
 
-  function finalizeAssistantMessage(content: string, isError = false) {
+  function finalizeAssistantMessage(content: string, isError = false, errorMeta?: ChatErrorMessageMeta) {
     const fallback = quizRef.current.length
       ? "我顺手帮你准备了一组练习题，去刷题页就能接着做。"
       : quizClarificationRef.current
@@ -954,7 +961,12 @@ export default function ChatPage() {
         explanation: explanationRef.current,
         process,
         questionType: questionTypeRef.current || undefined,
-        route: routeRef.current || undefined
+        route: routeRef.current || undefined,
+        errorReason: errorMeta?.errorReason,
+        retryable: errorMeta?.retryable,
+        jobId: errorMeta?.jobId,
+        requestId: errorMeta?.requestId,
+        retryAfterMs: errorMeta?.retryAfterMs
       }
     ]);
     resetStreamRefs();
@@ -970,6 +982,16 @@ export default function ChatPage() {
       return;
     }
     finalizeAssistantMessage(answerRef.current);
+  }
+
+  function finalizeAssistantError(error: Error) {
+    const presentation = normalizeChatErrorMetadata(error);
+    processMetaRef.current.streamDiagnostics = {
+      ...(processMetaRef.current.streamDiagnostics || {}),
+      ...presentation.diagnostics
+    };
+    upsertStage(presentation.stage);
+    finalizeAssistantMessage(presentation.message, true, presentation.messageMeta);
   }
 
   function handleStreamEvent(eventName: string, data: any) {
@@ -1019,7 +1041,7 @@ export default function ChatPage() {
       const delta = data?.delta || "";
       if (delta) {
         const mode = safeText(data?.streaming_mode) || "token";
-        const synthetic = Boolean(data?.is_synthetic_delta);
+        const synthetic = toApiBoolean(data?.is_synthetic_delta);
         if (mode === "token" && !synthetic) {
           hasRealTokenDeltaRef.current = true;
           clearNodeReplayTimer();
@@ -1210,6 +1232,7 @@ export default function ChatPage() {
 
     const nextSessionId = sessionId || createSessionId();
     const allowWebForRequest = webSearchEnabled;
+    const sourcePolicyForRequest = chatSourcePolicyForRequest(allowWebForRequest);
     setSessionId(nextSessionId);
     setStoredSessionId(nextSessionId);
     resetStreamRefs();
@@ -1224,18 +1247,19 @@ export default function ChatPage() {
     setIsStreaming(true);
 
     streamTaskRef.current = sendChatStream(
-      buildChatStreamPayload({
+      {
         user_id: user.id,
         session_id: nextSessionId,
         question,
         subject_id: selectedNotebookId || DEFAULT_NOTEBOOK_ID,
         thinking_mode: false,
-        allow_web: allowWebForRequest
-      }),
+        allow_web: allowWebForRequest,
+        source_policy: sourcePolicyForRequest
+      },
       {
         onEvent: ({ event, data }) => handleStreamEvent(event, data),
         onDone: finalizeAfterReplay,
-        onError: (error) => finalizeAssistantMessage(error.message || "聊天连接中断", true)
+        onError: finalizeAssistantError
       }
     );
   }
@@ -1340,7 +1364,8 @@ export default function ChatPage() {
       typeof diagnostics.realTokenDeltaCount === "number" ? `真实 ${diagnostics.realTokenDeltaCount}` : "",
       typeof diagnostics.syntheticDeltaCount === "number" ? `节点 ${diagnostics.syntheticDeltaCount}` : "",
       typeof diagnostics.firstChunkMs === "number" ? `首包 ${diagnostics.firstChunkMs}ms` : "",
-      typeof diagnostics.firstRealTokenDeltaMs === "number" ? `首个真实片段 ${diagnostics.firstRealTokenDeltaMs}ms` : ""
+      typeof diagnostics.firstRealTokenDeltaMs === "number" ? `首个真实片段 ${diagnostics.firstRealTokenDeltaMs}ms` : "",
+      typeof diagnostics.retryAfterMs === "number" ? `重试 ${diagnostics.retryAfterMs}ms` : ""
     ].filter(Boolean);
     const degraded = streamingDegradedText(diagnostics.degradedReason);
     return (
@@ -1473,6 +1498,19 @@ export default function ChatPage() {
     );
   }
 
+  function renderErrorMeta(message: ChatMessage) {
+    if (!CHAT_DEBUG_PROCESS || !message.isError) return null;
+    const parts = [
+      message.errorReason ? `reason=${message.errorReason}` : "",
+      message.retryable === undefined ? "" : message.retryable ? "可重试" : "不可自动重试",
+      typeof message.retryAfterMs === "number" ? `retry=${message.retryAfterMs}ms` : "",
+      message.jobId ? `job=${message.jobId.slice(0, 12)}` : "",
+      message.requestId ? `request=${message.requestId.slice(0, 12)}` : ""
+    ].filter(Boolean);
+    if (!parts.length) return null;
+    return <Text className="message-error-meta">{parts.join(" · ")}</Text>;
+  }
+
   function renderProcessPanel(process: ChatProcess | undefined, panelKey: string) {
     if (!CHAT_DEBUG_PROCESS) return null;
     if (!process) return null;
@@ -1602,6 +1640,7 @@ export default function ChatPage() {
                 ) : (
                   <Text className="message-content">{message.content}</Text>
                 )}
+                {renderErrorMeta(message)}
                 {renderClarification(message.quizClarification)}
                 {renderQuizPreview(message.quiz)}
                 {message.role === "assistant"

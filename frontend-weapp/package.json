@@ -10,11 +10,17 @@
     "predev:weapp": "npm run prepare:weapp",
     "build:weapp": "taro build --type weapp --no-check",
     "build:weapp:dev": "TARO_APP_API_BASE=http://127.0.0.1:8000/api taro build --type weapp --no-check",
+    "build:weapp:java": "TARO_APP_API_BASE=http://127.0.0.1:8100/api taro build --type weapp --no-check",
     "build:weapp:staging": "TARO_APP_ENV=staging taro build --type weapp --no-check --mode staging",
-    "check:weapp": "npm run typecheck && npm run lint && npm run build:weapp",
+    "check:weapp": "npm run test:config && npm run test:chat-stream && npm run test:chat-error-metadata && npm run test:chat-stream-integration && npm run test:api-cutover && npm run typecheck && npm run lint && npm run build:weapp",
     "dev:weapp": "taro build --type weapp --watch --no-check",
     "lint": "eslint \"src/**/*.{ts,tsx}\"",
+    "test:api-cutover": "node scripts/test-api-cutover.cjs",
+    "test:config": "node scripts/test-config-cutover.cjs",
+    "test:chat-error-metadata": "node scripts/test-chat-error-metadata.cjs",
     "test:chat-stream": "node scripts/test-chat-stream-core.cjs",
+    "test:chat-stream-integration": "node scripts/test-chat-stream-integration.cjs",
+    "smoke:api-java": "node scripts/smoke-api-java.cjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
