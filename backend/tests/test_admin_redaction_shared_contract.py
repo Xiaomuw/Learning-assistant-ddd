@@ -34,6 +34,11 @@ class AdminRedactionSharedContractTest(unittest.TestCase):
             "api_key",
             "access_key",
             "modelKey",
+            "database_url",
+            "connection_string",
+            "providerCredential",
+            "privateKey",
+            "dsn",
             "message",
             "question",
             "final_answer",
@@ -70,6 +75,8 @@ class AdminRedactionSharedContractTest(unittest.TestCase):
             "sk-proj-1234567890abcdef": "secret-shaped key",
             "nested": {
                 "question": "raw question",
+                "database_url": "postgresql://internal/db",
+                "providerCredential": "opaque credential",
                 "items": [
                     {"final_answer": "raw answer"},
                     {"visible": "safe summary"},
@@ -90,6 +97,10 @@ class AdminRedactionSharedContractTest(unittest.TestCase):
         self.assertNotIn("secret-shaped key", str(redacted))
         self.assertNotIn("question", str(redacted))
         self.assertNotIn("final_answer", str(redacted))
+        self.assertNotIn("database_url", str(redacted))
+        self.assertNotIn("providerCredential", str(redacted))
+        self.assertNotIn("postgresql://internal/db", str(redacted))
+        self.assertNotIn("opaque credential", str(redacted))
         self.assertNotIn("raw learner message", str(redacted))
         self.assertNotIn("raw question", str(redacted))
         self.assertNotIn("raw answer", str(redacted))
@@ -100,6 +111,9 @@ class AdminRedactionSharedContractTest(unittest.TestCase):
                 "api_key": "secret",
                 "message": "raw message",
                 "question": "raw question",
+                "database_url": "postgresql://internal/db",
+                "connection_string": "postgresql://internal/db",
+                "providerCredential": "opaque credential",
                 "sk-proj-1234567890abcdef": "secret-shaped key",
                 "route": "qagraph",
             }

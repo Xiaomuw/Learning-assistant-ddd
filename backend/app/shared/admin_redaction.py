@@ -8,6 +8,10 @@ from urllib.parse import urlparse
 SENSITIVE_ADMIN_KEY_PHRASES = (
     "api_key",
     "apikey",
+    "connection_string",
+    "database_url",
+    "db_url",
+    "private_key",
     "reasoning_content",
     "tool_input",
 )
@@ -17,6 +21,9 @@ SENSITIVE_ADMIN_KEY_TOKENS = (
     "answers",
     "authorization",
     "cookie",
+    "credential",
+    "credentials",
+    "dsn",
     "input",
     "inputs",
     "key",
