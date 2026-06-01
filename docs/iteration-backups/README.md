@@ -1,12 +1,7 @@
-# 阶段性备份索引
+# 迭代备份索引
 
-> 记录自动备份快照，便于下一轮接手直接恢复上下文。  
-> 最新记录置顶。
-
-- **2026-05-31 21:41**（`backup/auto-snapshots`）  
-  - 摘要：补充 admin 脱敏关键字与脱敏测试合同覆盖，保持快照链路可追溯。  
-  - 文档：[`2026-05-31-21-41-snapshot.md`](iteration-backups/2026-05-31-21-41-snapshot.md)
-
-- **2026-05-31 21:40**（`main`）  
-  - 摘要：完成 Java 切换、admin 管理域、RAG/聊天链路与移动/前端同步能力的阶段性快照整理；包含安全检查与交付状态。  
-  - 文档：[`2026-05-31-21-40-snapshot.md`](iteration-backups/2026-05-31-21-40-snapshot.md)
+## 2026-06-01 23:02:43
+- 分支: HEAD
+- 快照: [2026-06-01-23-02-snapshot.md](./2026-06-01-23-02-snapshot.md)
+- 校验结果: PASS(diff-check), FAIL(backend pytest 4 failed), SKIP(frontend npm test)
+- 推送状态: 待更新
